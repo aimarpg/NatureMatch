@@ -1,6 +1,26 @@
+# Activity profiles used by assessment/scoring.py (not implemented yet).
+# Weights apply to normalised measurements and sum to 1.0 per activity.
+# prefers_busy: true  -> a higher occupancy estimate improves the score.
+# prefers_busy: false -> a lower occupancy estimate improves the score.
+# Essential requirements (step-free route, tables, benches) are NOT weights:
+# they are checked by assessment/access_filter.py before any ranking.
+# The four activities added on 2026-11-26 (exercising, picnicking, relaxing,
+# family_play) use provisional weights that still need team review.
 quiet_studying:
   weights: {noise: 0.45, light: 0.20, occupancy: 0.25, temperature: 0.10}
   prefers_busy: false
 socialising:
   weights: {occupancy: 0.50, temperature: 0.25, noise: 0.05, light: 0.20}
+  prefers_busy: true
+exercising:
+  weights: {occupancy: 0.40, temperature: 0.35, light: 0.15, noise: 0.10}
+  prefers_busy: false
+picnicking:
+  weights: {temperature: 0.35, light: 0.30, occupancy: 0.20, noise: 0.15}
+  prefers_busy: false
+relaxing:
+  weights: {noise: 0.40, occupancy: 0.25, temperature: 0.20, light: 0.15}
+  prefers_busy: false
+family_play:
+  weights: {occupancy: 0.30, temperature: 0.30, light: 0.25, noise: 0.15}
   prefers_busy: true

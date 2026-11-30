@@ -6,8 +6,12 @@ IoT station (Raspberry Pi 5) + API + activity assessment + Grafana. See `docs/`.
 - `src/naturematch/common`     shared data model (Observation, Quality, units)
 - `src/naturematch/service`    HTTP/JSON API + InfluxDB persistence
 - `src/naturematch/assessment` access filter + activity profiles (pure logic)
-- `src/naturematch/web`        static web UI
+- `src/naturematch/web`        static web UI (plain HTML/CSS/JS, no build step), served by the API at `/`
 - `deploy/`                    systemd units, Docker stack (InfluxDB, Grafana)
+
+## Visitor web UI (status 26 November 2026)
+
+`index.html` ranks places for six activities (`config/activity_profiles.yaml`) after checking must-haves (step-free route, tables, benches). `feedback.html?place=<id>` is the page opened by the printed entrance code (not NFC). The pages are written, but the API endpoints they call (`GET /api/v1/assessments`, `POST /api/v1/feedback`) are not implemented yet; see the [proposed contract](docs/api/README.md). Until then, the pages show an error state. Add `?demo=1` to see them with clearly labelled simulated data. The UI has not been tested in a browser or against InfluxDB data.
 
 ## Starting Sprint 1
 

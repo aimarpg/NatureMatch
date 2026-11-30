@@ -1,4 +1,97 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>NatureMatch</title>
-<link rel="stylesheet" href="style.css">
-<body><h1>NatureMatch</h1><div id="out"></div>
-<script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NatureMatch · Find your green space</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V11"/><path d="M12 11c0-4 3-7 8-7 0 5-3 8-8 7z"/><path d="M12 14c0-3-2.5-5.5-7-5.5 0 4 2.5 6.5 7 5.5z"/></svg>
+        </span>
+        <span class="brand-name">NatureMatch</span>
+      </div>
+      <span id="mode-badge" class="badge badge-warn" hidden>Simulated demo data</span>
+    </header>
+
+    <section class="intro">
+      <h1>Find your green space</h1>
+      <p class="muted">Ranked from the latest station readings. No account needed. Your choices stay on this page and are not stored.</p>
+    </section>
+
+    <section class="group" aria-labelledby="act-h">
+      <h2 id="act-h" class="group-label">Activity</h2>
+      <div class="pills" id="activities">
+        <button type="button" class="pill" data-activity="quiet_studying" aria-pressed="true">Quiet study</button>
+        <button type="button" class="pill" data-activity="socialising" aria-pressed="false">Socialising</button>
+        <button type="button" class="pill" data-activity="exercising" aria-pressed="false">Exercise</button>
+        <button type="button" class="pill" data-activity="picnicking" aria-pressed="false">Picnic</button>
+        <button type="button" class="pill" data-activity="relaxing" aria-pressed="false">Relaxing</button>
+        <button type="button" class="pill" data-activity="family_play" aria-pressed="false">Family play</button>
+      </div>
+    </section>
+
+    <section class="group" aria-labelledby="needs-h">
+      <h2 id="needs-h" class="group-label">Must-haves · checked before ranking</h2>
+      <div class="switch-list" id="needs">
+        <button type="button" class="switch-row" role="switch" data-need="step_free" aria-checked="true">
+          <span>Step-free route</span><span class="switch" aria-hidden="true"><span class="knob"></span></span>
+        </button>
+        <button type="button" class="switch-row" role="switch" data-need="tables" aria-checked="false">
+          <span>Tables recorded</span><span class="switch" aria-hidden="true"><span class="knob"></span></span>
+        </button>
+        <button type="button" class="switch-row" role="switch" data-need="benches" aria-checked="false">
+          <span>Benches recorded</span><span class="switch" aria-hidden="true"><span class="knob"></span></span>
+        </button>
+      </div>
+      <p class="fine muted">Must-haves only filter places. They are not saved or shared.</p>
+    </section>
+
+    <div id="status" class="status" role="status" aria-live="polite">Loading recommendations…</div>
+
+    <section id="top" class="top-pick" hidden></section>
+
+    <section class="results" aria-labelledby="results-h">
+      <div class="results-head">
+        <h2 id="results-h">Places</h2>
+        <span id="updated" class="fine muted"></span>
+      </div>
+      <div id="ranked" class="stack"></div>
+    </section>
+
+    <section id="unknown-section" class="group" aria-labelledby="unknown-h" hidden>
+      <h2 id="unknown-h" class="sub-h">Not known yet · not ranked</h2>
+      <div id="unknown" class="stack-sm"></div>
+    </section>
+
+    <section id="excluded-section" class="group" aria-labelledby="excluded-h" hidden>
+      <h2 id="excluded-h" class="sub-h">Doesn't meet your must-haves</h2>
+      <div id="excluded" class="stack-sm"></div>
+    </section>
+
+    <aside class="scan-card">
+      <span class="scan-icon" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3z"/><path d="M20 20h-3"/></svg>
+      </span>
+      <span>
+        <strong>Got there? Scan the code.</strong>
+        <span class="block">Scan the code at the entrance and tell us if this was a good pick.</span>
+      </span>
+    </aside>
+
+    <footer class="about fine muted">
+      <strong>About this data</strong>
+      <span>Readings are the latest points stored in InfluxDB for each station.</span>
+      <span>People counts are estimates from one monitored entrance. They are not a whole-area count.</span>
+      <span>Noise is a relative level from an uncalibrated sensor, not a dB measurement. Busy does not mean noisy.</span>
+      <span>A recorded table or bench does not mean one is free when you arrive.</span>
+    </footer>
+  </main>
+  <script src="common.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
