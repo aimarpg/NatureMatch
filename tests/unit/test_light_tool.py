@@ -30,7 +30,9 @@ class LightToolTests(unittest.TestCase):
 
         output = io.StringIO()
         errors = io.StringIO()
-        driver = SimpleNamespace(ADC=lambda: SimpleNamespace(read_raw=read_raw))
+        driver = SimpleNamespace(
+            ADC=lambda address: SimpleNamespace(read_raw=read_raw)
+        )
         with patch.dict("sys.modules", {"grove": SimpleNamespace(), "grove.adc": driver}), \
                 patch("time.sleep"), contextlib.redirect_stdout(output), \
                 contextlib.redirect_stderr(errors):
@@ -80,7 +82,7 @@ class LightToolTests(unittest.TestCase):
         tool = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(tool)
 
-        def broken_adc():
+        def broken_adc(address):
             print("driver diagnostic")
             raise SystemExit(2)
 

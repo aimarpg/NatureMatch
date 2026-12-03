@@ -12,7 +12,8 @@ class Quality(StrEnum):
     OK = "ok"
     STALE = "stale"
     MISSING = "missing"
-    EXPERIMENTAL = "experimental"   # gas / UV
+    INVALID = "invalid"
+    EXPERIMENTAL = "experimental"
     SIMULATED = "simulated"
 
 
@@ -21,7 +22,7 @@ class Observation(BaseModel):
     station_id: str
     metric: str            # temperature | humidity | noise | light | uv | air | occupancy
     value: float | None
-    unit: str              # C | % | dB | lx | idx | people
+    unit: str              # e.g. C, %, ADC counts, people; use calibrated units only when supported
     ts: datetime = Field(default_factory=lambda: datetime.now(UTC))
     quality: Quality = Quality.OK
 

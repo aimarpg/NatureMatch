@@ -43,8 +43,8 @@ class NoiseToolTests(unittest.TestCase):
         self.assertEqual(rows[0]["noise"], {"value": 0, "unit": "ADC counts"})
         self.assertEqual(rows[0]["station_id"], "sensor-test")
         self.assertEqual(rows[0]["channel_adc"], 0)
-        self.assertEqual(rows[0]["i2c_address"], "0x04")
-        adc_factory.assert_called_once_with(address=0x04)
+        self.assertEqual(rows[0]["i2c_address"], "0x08")
+        adc_factory.assert_called_once_with(address=0x08)
         self.assertTrue(rows[0]["ts"].endswith("+00:00"))
         self.assertEqual(rows[0]["quality"], "experimental")
         self.assertIn("model unconfirmed", rows[0]["model"])
@@ -77,14 +77,14 @@ class NoiseToolTests(unittest.TestCase):
                 contextlib.redirect_stdout(output):
             code = tool.main(["--channel", "3", "--samples", "1"])
         self.assertEqual(code, 0)
-        adc_factory.assert_called_once_with(address=0x04)
+        adc_factory.assert_called_once_with(address=0x08)
         read_raw.assert_called_once_with(3)
 
     def test_uses_requested_hex_i2c_address(self):
-        code, rows, adc_factory = self.run_tool([1234], ["--address", "0x08"])
+        code, rows, adc_factory = self.run_tool([1234], ["--address", "0x04"])
         self.assertEqual(code, 0)
-        self.assertEqual(rows[0]["i2c_address"], "0x08")
-        adc_factory.assert_called_once_with(address=0x08)
+        self.assertEqual(rows[0]["i2c_address"], "0x04")
+        adc_factory.assert_called_once_with(address=0x04)
 
     def test_rejects_invalid_channel_before_loading_hardware(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:

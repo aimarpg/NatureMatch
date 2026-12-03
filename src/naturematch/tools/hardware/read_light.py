@@ -18,7 +18,7 @@ def main(argv=None):
     parser.add_argument("--station-id", default="sensor-test")
     parser.add_argument(
             "--address", default=0x08, type=lambda value: int(value, 0),
-            help="7-bit HAT ADC I2C address (default: 0x04)",
+            help="7-bit HAT ADC I2C address (default: 0x08)",
         )
     parser.add_argument("--samples", type=int, default=10, help="Number of attempts (default: 10)")
     parser.add_argument("--interval", type=float, default=2.0, help="Seconds between attempts (>0)")

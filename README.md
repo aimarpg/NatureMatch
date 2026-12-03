@@ -4,7 +4,7 @@ IoT station (Raspberry Pi 5) + API + activity assessment + Grafana. See `docs/`.
 ## Layout
 - `src/naturematch/station`    sensors, entrance counting and local feedback (Pi scaffold)
 - `src/naturematch/common`     shared data model (Observation, Quality, units)
-- `src/naturematch/service`    HTTP/JSON API + InfluxDB persistence
+- `src/naturematch/service`    HTTP/JSON API scaffold + InfluxDB adapter placeholder
 - `src/naturematch/assessment` access filter + activity profiles (pure logic)
 - `src/naturematch/web`        static web UI
 - `deploy/`                    systemd units, Docker stack (InfluxDB, Grafana)
@@ -21,7 +21,11 @@ Follow the [Sprint 1 task guide](docs/scrum/sprint-1.md) for the setup tasks, se
 
 NatureMatch is a proposed Internet of Things system to help people choose nearby green spaces that suit their intended activity, available time, preferences and access needs. Connected monitoring stations would measure visitor movements and environmental conditions, while a web application would turn those measurements into explained recommendations for studying, running, relaxing or meeting others outdoors.
 
-**Project status: proposal and planning, with an initial repository scaffold.** The hardware, software and features described below are planned work, not validated capabilities. This README summarizes the [project proposal](Documents/IoTChallenge.pdf).
+**Project status: proposal plus an initial software scaffold.** Shared DHT11/DHT22,
+light and sound observation adapters and in-memory API ingestion have software-only
+tests with mocked drivers. Physical sensor operation, calibration, the continuous
+station runner, durable storage and the complete system remain unvalidated or
+unimplemented. This README summarizes the [project proposal](Documents/IoTChallenge.pdf).
 
 ## Purpose and intended users
 
@@ -214,8 +218,9 @@ or any reading failure, 2 for invalid arguments, and 130 for interruption during
 
 The script intentionally uses the driver's private `_read()` single-attempt method:
 its public `read()` can silently substitute cached readings or initial zeros after
-failure. Check this interface when upgrading the driver. Output is diagnostic and
-is not integrated with the station, storage or shared Observation model.
+failure. Check this interface when upgrading the driver. This diagnostic remains
+standalone; the station DHT adapter produces shared `Observation` records for API
+ingestion. Neither path establishes physical sensor accuracy.
 
 Software-only checks (mocked hardware) can run without third-party packages:
 
@@ -242,8 +247,9 @@ python src/naturematch/tools/hardware/read_noise.py --channel 0
 ```
 
 `--channel` selects a HAT ADC channel, not a BCM GPIO number. The ADC I2C address
-defaults to `0x04`; override it with `--address 0x08` if that is the confirmed
-address of the attached HAT. The address is included in each JSON record. The
+defaults to `0x08`, which responded for the tested A0 sound sensor and A2 light
+sensor on 3 December 2026. Use `--address` to select another address only after
+confirming the HAT configuration. The address is included in each JSON record. The
 default is ten attempts two seconds apart; `--samples`, `--interval` and
 `--station-id` can change those values. `--help` works without hardware
 dependencies. Each JSON line contains the station ID, UTC time, module/channel,
@@ -269,7 +275,8 @@ reported **Grove Light Sensor V1.2**, an analog module, through the Grove Base H
 It uses `grove.adc.ADC.read_raw()` from
 [Seeed grove.py](https://github.com/Seeed-Studio/grove.py/blob/master/grove/adc.py)
 and reports experimental 12-bit ADC counts (0–4095), **not lux**. It does not
-support I2C light modules or integrate with station acquisition/storage.
+support I2C light modules. The diagnostic remains standalone; the station adapter
+uses the same ADC-count representation for API ingestion.
 
 Confirm voltage/interface compatibility, wiring and Pi 5 driver support before
 use. A2 remains a provisional socket reservation. In a Raspberry Pi environment
@@ -280,16 +287,19 @@ A2, run:
 python src/naturematch/tools/hardware/read_light.py --channel 2
 ```
 
-`--channel` selects a HAT ADC channel, not a BCM GPIO number. Like the temperature
-script, this defaults to ten attempts two seconds apart and accepts `--samples`,
-`--interval` and `--station-id`. The interval must be finite and positive.
+`--channel` selects a HAT ADC channel, not a BCM GPIO number. `--address` selects
+the HAT ADC I2C address (default `0x08`, which responded in the reported Pi test).
+Like the temperature script, this defaults to ten attempts two seconds apart and
+accepts `--samples`, `--interval` and `--station-id`. The interval must be finite and positive.
 `--help` needs no hardware dependencies. Each JSON line contains station ID, UTC
 time, module/channel, raw value/unit and quality. Failed reads produce `null`
 with `missing` or `invalid` quality; previous values are never reused. Driver
 messages go to stderr to preserve JSON output. Exit codes are 0 for all in-range
 reads, 1 for initialization or any read failure, 2 for argument errors and 130
 for Ctrl+C during sampling. In-range readings remain experimental, and a numeric
-ADC result alone does not prove that the sensor is connected or accurate.
+ADC result alone does not prove that the sensor is connected or accurate. The
+station light adapter uses the same experimental raw-count representation for API
+ingestion; it does not convert ADC counts to lux.
 
 Software-only checks with mocked ADC hardware:
 
@@ -298,6 +308,26 @@ python -m unittest discover -s tests/unit -p test_light_tool.py
 ```
 
 Physical sensor operation and Pi 5 compatibility have not been validated.
+
+### Unified sensor acquisition and API ingestion
+
+The station adapters for DHT11/DHT22, analog light and analog sound produce
+`Observation` records with station ID, unique record ID, UTC timestamp, metric,
+value, unit and quality. DHT readings become separate temperature (`C`) and
+humidity (`%`) observations. Light and noise remain raw `"ADC counts"` with
+`experimental` quality; they are not lux or decibel measurements. Failed or
+invalid samples use `null` values and `missing` or `invalid` quality, never a
+reused value or zero.
+
+`collect_observations()` combines sensor batches, and `acquire_and_post()` sends
+them as a JSON array to `POST /api/v1/observations`. The API returns counts of
+newly accepted and duplicate IDs. Reusing an ID with different content returns
+HTTP 409. `GET /api/v1/stations/{station_id}/latest` returns the newest timestamp
+for each metric. The current API keeps received records in process memory only;
+InfluxDB persistence and offline store-and-forward are not implemented.
+
+The sensor adapters and API contract have software tests with mocked drivers.
+Physical operation, Pi 5 compatibility and sensor calibration remain unverified.
 
 ### Standalone ultrasonic distance test
 
@@ -390,7 +420,8 @@ the paired ultrasonic diagnostic and adds the detected zone, crossing direction,
 and estimated occupancy to each record. The crossing logic lives in
 [the station counter package](src/naturematch/station/counter/). It runs locally
 with Python 3.11 or newer. Live acquisition also needs the working Grove setup
-described above. The station runner and API integration are still scaffolded.
+described above. The continuous station runner and offline spool remain scaffolded. The sensor
+adapters can collect a batch and post it to the API as described below.
 
 From the repository root, test with simulated sensor readings. This command
 needs no third-party packages or Pi.

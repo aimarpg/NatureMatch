@@ -25,8 +25,8 @@ rangers, a digital DHT11/DHT22, analog sound/light and a UART-mode Grove PN532.
 | Ultrasonic A — outside zone | D5 | BCM GPIO 5 | 3.3 V compatible single-SIG ranger |
 | Ultrasonic B — inside zone | D18 | BCM GPIO 18 | Same as A |
 | Temperature/humidity | D16 | BCM GPIO 16 | Digital DHT11/DHT22; I2C models need an I2C socket |
-| Sound/noise | A0 | HAT ADC channel 0 | Analog module |
-| Light | A2 | HAT ADC channel 2 | Analog module; I2C models need an I2C socket |
+| Sound/noise | A0 | HAT ADC channel 0 | Analog module; ADC address `0x08` responded in the reported 3 Dec 2026 Pi test |
+| Light | A2 | HAT ADC channel 2 | Analog module; ADC address `0x08` responded in the reported 3 Dec 2026 Pi test; I2C models need an I2C socket |
 | NFC reader | UART/RPISER | BCM GPIO 14/15 | UART-mode PN532; verify Pi 5 serial routing/setup |
 | Grove 16x2 LCD (White on Blue) | Any socket marked I2C | I2C bus 1, address `0x3E`. SDA BCM 2, SCL BCM 3 | Use the Base Hat's 3.3 V Grove supply |
 | Activity selector — unconfirmed | D22 | Model-dependent | Confirm selector/interface |
