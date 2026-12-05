@@ -101,3 +101,49 @@ class PeopleCounterTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(rows[-1]["crossing"], "out")
         self.assertEqual(rows[-1]["occupancy"], {"value": 0, "quality": "stale", "unit": "people"})
+
+    def test_api_option_queues_initial_snapshot_and_confirmed_crossing(self):
+        start = datetime(2026, 1, 1, tzinfo=UTC)
+        pairs = [CLEAR, A, BOTH, B, CLEAR]
+        records = []
+        for index, (a, b) in enumerate(pairs):
+            ts = (start + timedelta(milliseconds=index * 200)).isoformat()
+            records.append(json.dumps({
+                "station_id": "physical-station",
+                "ts": ts,
+                "sensors": [
+                    {"pin_bcm": pin, "ts": ts, "distance": {"value": value, "unit": "cm"},
+                     "quality": "experimental"}
+                    for pin, value in [(5, a), (18, b)]
+                ],
+            }))
+
+        with (
+            patch("sys.stdin", io.StringIO("\n".join(records))),
+            contextlib.redirect_stdout(io.StringIO()),
+            patch("naturematch.tools.count_people.SQLiteOutbox") as outbox_factory,
+            patch("naturematch.tools.count_people.OutboxSender") as sender_factory,
+        ):
+            code = main([
+                "--initial-count", "0",
+                "--a-enter-cm", "65", "--a-clear-cm", "75",
+                "--b-enter-cm", "80", "--b-clear-cm", "90",
+                "--api-url", "http://127.0.0.1:8000",
+                "--outbox", "unused.sqlite3",
+            ])
+
+        self.assertEqual(code, 0)
+        sender = sender_factory.return_value
+        sender.start.assert_called_once()
+        sender.stop.assert_called_once()
+        self.assertEqual(sender.enqueue.call_count, 2)
+
+        initial_batch, crossing_batch = (
+            call.args[0] for call in sender.enqueue.call_args_list
+        )
+        self.assertEqual(initial_batch.events, [])
+        self.assertEqual(initial_batch.observations[0].value, 0)
+        self.assertEqual(crossing_batch.events[0].direction, "in")
+        self.assertEqual(crossing_batch.events[0].station_id, "physical-station")
+        self.assertEqual(crossing_batch.observations[0].value, 1)
+        outbox_factory.assert_called_once_with("unused.sqlite3")

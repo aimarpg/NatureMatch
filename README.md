@@ -324,10 +324,54 @@ them as a JSON array to `POST /api/v1/observations`. The API returns counts of
 newly accepted and duplicate IDs. Reusing an ID with different content returns
 HTTP 409. `GET /api/v1/stations/{station_id}/latest` returns the newest timestamp
 for each metric. The current API keeps received records in process memory only;
-InfluxDB persistence and offline store-and-forward are not implemented.
+InfluxDB persistence is not implemented.
+
+The entrance counter can submit confirmed crossings and occupancy snapshots
+together to `POST /api/v1/ingestion/batches`. A crossing event has its own ID,
+direction (`in`/`out`), station ID and timestamp; the current occupancy remains a
+separate `occupancy` observation in people. `GET
+/api/v1/stations/{station_id}/crossings` returns received crossing events. The
+counter does not send every ultrasonic sample to the API.
+
+When `count_people.py` is given `--api-url`, it records batches in a local SQLite
+outbox and sends them on a background thread, retrying after connection failures
+without blocking crossing detection. The default outbox is
+`data/station-outbox.sqlite3`; it can be changed with `--outbox`. This protects
+queued records while the station is running, but the API's accepted data is
+still in memory and will be lost if the API process restarts.
 
 The sensor adapters and API contract have software tests with mocked drivers.
-Physical operation, Pi 5 compatibility and sensor calibration remain unverified.
+The user reports individual DHT, noise and ultrasonic checks working on their Pi;
+this does not validate crossing accuracy, sensor calibration or the new live
+counter-to-API path.
+
+For a physical counter-to-API check, start the API in one Raspberry Pi terminal
+from the repository root and activated project environment:
+
+```bash
+PYTHONPATH=src python -m uvicorn naturematch.service.api.app:app --host 127.0.0.1 --port 8000
+```
+
+In another terminal, run the paired sensors through the counter. Start from a
+known count, use thresholds measured for the test passage, and compare the
+confirmed directions and occupancy against a manual tally:
+
+```bash
+python src/naturematch/tools/hardware/read_ultrasonic_pair.py \
+  --samples 600 --interval 0.1 --station-id entrance-test \
+  | tee crossing-pairs.jsonl \
+  | PYTHONPATH=src python -m naturematch.tools.count_people \
+      --initial-count 0 \
+      --a-enter-cm 65 --a-clear-cm 75 \
+      --b-enter-cm 80 --b-clear-cm 90 \
+      --api-url http://127.0.0.1:8000
+```
+
+The thresholds above are illustrative only; replace them with measured values.
+Check the counter output, then query
+`/api/v1/stations/entrance-test/latest` and
+`/api/v1/stations/entrance-test/crossings`. Unsent batches remain in the SQLite
+outbox for retry. Keep plain HTTP restricted to controlled local tests.
 
 ### Standalone ultrasonic distance test
 

@@ -7,7 +7,7 @@ changing the request contract.
 
 from dataclasses import dataclass
 
-from naturematch.common.models import Observation
+from naturematch.common.models import CrossingEvent, Observation
 
 
 @dataclass(frozen=True)
@@ -63,3 +63,39 @@ class MemoryObservationStore:
         """Reset state for tests and local demonstrations."""
         self._by_id.clear()
         self._latest.clear()
+
+
+@dataclass(frozen=True)
+class CrossingIngestResult:
+    accepted: int
+    duplicates: int
+
+
+class MemoryCrossingEventStore:
+    """Idempotent in-process store for confirmed entrance crossing events."""
+
+    def __init__(self) -> None:
+        self._by_id: dict[str, CrossingEvent] = {}
+
+    def ingest(self, events: list[CrossingEvent]) -> CrossingIngestResult:
+        accepted = 0
+        duplicates = 0
+        for event in events:
+            if event.id in self._by_id:
+                duplicates += 1
+                continue
+            self._by_id[event.id] = event
+            accepted += 1
+        return CrossingIngestResult(accepted=accepted, duplicates=duplicates)
+
+    def get_by_id(self, event_id: str) -> CrossingEvent | None:
+        return self._by_id.get(event_id)
+
+    def get_for_station(self, station_id: str) -> list[CrossingEvent]:
+        return sorted(
+            (event for event in self._by_id.values() if event.station_id == station_id),
+            key=lambda event: event.ts,
+        )
+
+    def clear(self) -> None:
+        self._by_id.clear()

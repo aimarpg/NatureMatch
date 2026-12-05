@@ -3,9 +3,10 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class Quality(StrEnum):
@@ -28,9 +29,34 @@ class Observation(BaseModel):
 
 
 class CrossingEvent(BaseModel):
+    id: str = Field(default_factory=lambda: uuid4().hex)
     station_id: str
-    direction: str         # "in" | "out" | "incomplete"
+    direction: Literal["in", "out"]
     ts: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class IngestionBatch(BaseModel):
+    events: list[CrossingEvent] = Field(default_factory=list)
+    observations: list[Observation] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_records(self) -> IngestionBatch:
+        station_ids = {event.station_id for event in self.events}
+        station_ids.update(observation.station_id for observation in self.observations)
+        if not station_ids:
+            raise ValueError("an ingestion batch must contain at least one record")
+        if any(not station_id.strip() for station_id in station_ids):
+            raise ValueError("ingestion records must have a nonempty station_id")
+        if len(station_ids) != 1:
+            raise ValueError("all records in an ingestion batch must use one station_id")
+        return self
+
+
+class IngestionReceipt(BaseModel):
+    accepted_events: int
+    duplicate_events: int
+    accepted_observations: int
+    duplicate_observations: int
 
 
 class Assessment(BaseModel):

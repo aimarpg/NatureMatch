@@ -5,8 +5,10 @@ import json
 import sys
 from datetime import datetime
 
+from naturematch.common.models import CrossingEvent, IngestionBatch, Observation, Quality
 from naturematch.station.counter.crossing import ZoneCrossingDetector
 from naturematch.station.counter.occupancy import Occupancy
+from naturematch.station.spool import OutboxSender, SQLiteOutbox
 
 ZONE_NAMES = {(False, False): "clear", (True, False): "a",
               (True, True): "both", (False, True): "b"}
@@ -36,6 +38,9 @@ def main(argv=None):
                         help="Time from first occupied zone to both clear (default: 2500)")
     parser.add_argument("--max-sample-gap-ms", default=500, type=int,
                         help="Maximum time between pair records (default: 500)")
+    parser.add_argument("--api-url", help="API base URL; sends confirmed crossings and occupancy")
+    parser.add_argument("--outbox", default="data/station-outbox.sqlite3",
+                        help="SQLite retry queue path (default: data/station-outbox.sqlite3)")
     args = parser.parse_args(argv)
     if args.initial_count < 0:
         parser.error("--initial-count must be nonnegative")
@@ -50,6 +55,12 @@ def main(argv=None):
     station_id, previous_ms = None, None
     a, b = None, None
     stale = False
+    initial_snapshot_sent = False
+    sender = None
+    if args.api_url:
+        sender = OutboxSender(SQLiteOutbox(args.outbox), args.api_url)
+        sender.start()
+
     try:
         for line_number, line in enumerate(sys.stdin, 1):
             try:
@@ -82,18 +93,47 @@ def main(argv=None):
 
             zone = ZONE_NAMES.get((a, b), "unknown")
             crossing = detector.on_zones(zone, now_ms)
+            was_stale = stale
             underflow = crossing == "out" and occupancy.count == 0
             stale = stale or gap or zone == "unknown" or underflow
+            current_count = (
+                occupancy.apply(crossing)
+                if crossing in ("in", "out")
+                else occupancy.count
+            )
             record["zone"] = zone
             record["crossing"] = crossing
             record["occupancy"] = {
-                "value": occupancy.apply(crossing) if crossing in ("in", "out") else occupancy.count,
+                "value": current_count,
                 "unit": "people",
                 "quality": "stale" if stale else "experimental",
             }
+            if sender is not None and (
+                not initial_snapshot_sent
+                or crossing in ("in", "out")
+                or (stale and not was_stale)
+            ):
+                event = (
+                    [CrossingEvent(station_id=station_id, direction=crossing, ts=ts)]
+                    if crossing in ("in", "out")
+                    else []
+                )
+                observation = Observation(
+                    station_id=station_id,
+                    metric="occupancy",
+                    value=current_count,
+                    unit="people",
+                    ts=ts,
+                    quality=Quality.STALE if stale else Quality.EXPERIMENTAL,
+                )
+                sender.enqueue(IngestionBatch(events=event, observations=[observation]))
+                initial_snapshot_sent = True
             print(json.dumps(record, allow_nan=False), flush=True)
     except KeyboardInterrupt:
         return 130
+    finally:
+        if sender is not None:
+            sender.stop()
     if station_id is None:
         print("No paired readings received.", file=sys.stderr)
         return 1

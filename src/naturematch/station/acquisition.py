@@ -6,10 +6,11 @@ from collections.abc import Iterable
 import httpx
 from pydantic import BaseModel
 
-from naturematch.common.models import Observation
+from naturematch.common.models import IngestionBatch, IngestionReceipt, Observation
 from naturematch.station.sensors.base import Sensor
 
 OBSERVATIONS_PATH = "/api/v1/observations"
+INGESTION_BATCH_PATH = "/api/v1/ingestion/batches"
 
 
 class IngestResponse(BaseModel):
@@ -39,6 +40,26 @@ def post_observations(
         response = session.post(endpoint, json=payload)
         response.raise_for_status()
         return IngestResponse.model_validate(response.json())
+
+
+def post_ingestion_batch(
+    api_url: str,
+    batch: IngestionBatch,
+    *,
+    client: httpx.Client | None = None,
+) -> IngestionReceipt:
+    payload = batch.model_dump(mode="json")
+    endpoint = f"{api_url.rstrip('/')}{INGESTION_BATCH_PATH}"
+
+    if client is not None:
+        response = client.post(endpoint, json=payload)
+        response.raise_for_status()
+        return IngestionReceipt.model_validate(response.json())
+
+    with httpx.Client(timeout=5.0) as session:
+        response = session.post(endpoint, json=payload)
+        response.raise_for_status()
+        return IngestionReceipt.model_validate(response.json())
 
 
 def acquire_and_post(

@@ -1,8 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from naturematch.common.models import CrossingEvent, IngestionBatch, Observation, Quality
 from naturematch.service.api.app import app
+from naturematch.service.api.routes.ingestion import crossing_store
 from naturematch.service.api.routes.observations import store
+from naturematch.station.spool import SQLiteOutbox
 
 c = TestClient(app)
 
@@ -10,8 +13,10 @@ c = TestClient(app)
 @pytest.fixture(autouse=True)
 def clear_observation_store():
     store.clear()
+    crossing_store.clear()
     yield
     store.clear()
+    crossing_store.clear()
 
 
 def test_health():
@@ -83,3 +88,186 @@ def test_ingest_rejects_reuse_of_record_id_with_different_content():
     response = c.post("/api/v1/observations", json=[conflicting])
 
     assert response.status_code == 409
+
+
+def test_ingestion_batch_stores_crossing_events_and_occupancy_separately():
+    batch = {
+        "events": [
+            {
+                "id": "crossing-1",
+                "station_id": "counter-a",
+                "direction": "in",
+                "ts": "2026-12-05T10:00:00Z",
+            }
+        ],
+        "observations": [
+            {
+                "id": "occupancy-1",
+                "station_id": "counter-a",
+                "metric": "occupancy",
+                "value": 1,
+                "unit": "people",
+                "ts": "2026-12-05T10:00:00Z",
+                "quality": "experimental",
+            }
+        ],
+    }
+
+    response = c.post("/api/v1/ingestion/batches", json=batch)
+
+    assert response.status_code == 202
+    assert response.json() == {
+        "accepted_events": 1,
+        "duplicate_events": 0,
+        "accepted_observations": 1,
+        "duplicate_observations": 0,
+    }
+    assert c.get("/api/v1/stations/counter-a/crossings").json() == batch["events"]
+    latest = c.get("/api/v1/stations/counter-a/latest").json()
+    assert latest == batch["observations"]
+
+    duplicate = c.post("/api/v1/ingestion/batches", json=batch)
+    assert duplicate.status_code == 202
+    assert duplicate.json() == {
+        "accepted_events": 0,
+        "duplicate_events": 1,
+        "accepted_observations": 0,
+        "duplicate_observations": 1,
+    }
+
+
+def test_batch_conflict_does_not_partially_store_new_records():
+    existing = {
+        "events": [],
+        "observations": [
+            {
+                "id": "fixed-observation",
+                "station_id": "counter-b",
+                "metric": "occupancy",
+                "value": 2,
+                "unit": "people",
+                "ts": "2026-12-05T10:00:00Z",
+                "quality": "experimental",
+            }
+        ],
+    }
+    assert c.post("/api/v1/ingestion/batches", json=existing).status_code == 202
+
+    conflicting = {
+        "events": [
+            {
+                "id": "must-not-be-stored",
+                "station_id": "counter-b",
+                "direction": "out",
+                "ts": "2026-12-05T10:01:00Z",
+            }
+        ],
+        "observations": [dict(existing["observations"][0], value=3)],
+    }
+    response = c.post("/api/v1/ingestion/batches", json=conflicting)
+
+    assert response.status_code == 409
+    assert c.get("/api/v1/stations/counter-b/crossings").json() == []
+    assert c.get("/api/v1/stations/counter-b/latest").json()[0]["value"] == 2
+
+
+def test_batch_requires_records_to_belong_to_one_station():
+    response = c.post(
+        "/api/v1/ingestion/batches",
+        json={
+            "events": [
+                {
+                    "station_id": "counter-a",
+                    "direction": "in",
+                    "ts": "2026-12-05T10:00:00Z",
+                }
+            ],
+            "observations": [
+                {
+                    "station_id": "counter-b",
+                    "metric": "occupancy",
+                    "value": 1,
+                    "unit": "people",
+                    "quality": "experimental",
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_batch_rejects_empty_station_id():
+    response = c.post(
+        "/api/v1/ingestion/batches",
+        json={
+            "events": [],
+            "observations": [
+                {
+                    "station_id": " ",
+                    "metric": "occupancy",
+                    "value": 0,
+                    "unit": "people",
+                    "quality": "experimental",
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_sqlite_outbox_delivers_crossing_and_occupancy_to_api(tmp_path):
+    outbox = SQLiteOutbox(tmp_path / "outbox.sqlite3")
+    outbox.enqueue(
+        IngestionBatch(
+            events=[
+                CrossingEvent(
+                    id="outbox-crossing",
+                    station_id="outbox-station",
+                    direction="out",
+                )
+            ],
+            observations=[
+                Observation(
+                    id="outbox-occupancy",
+                    station_id="outbox-station",
+                    metric="occupancy",
+                    value=4,
+                    unit="people",
+                    quality=Quality.EXPERIMENTAL,
+                )
+            ],
+        )
+    )
+
+    assert outbox.flush("http://testserver", client=c) == 1
+    assert c.get("/api/v1/stations/outbox-station/crossings").json()[0]["direction"] == "out"
+    latest = c.get("/api/v1/stations/outbox-station/latest").json()
+    assert latest[0]["metric"] == "occupancy"
+    assert latest[0]["value"] == 4
+    assert outbox.pending() == []
+
+
+def test_crossing_event_id_conflict_is_rejected():
+    initial = {
+        "events": [
+            {
+                "id": "crossing-conflict",
+                "station_id": "counter-c",
+                "direction": "in",
+                "ts": "2026-12-05T10:00:00Z",
+            }
+        ],
+        "observations": [],
+    }
+    assert c.post("/api/v1/ingestion/batches", json=initial).status_code == 202
+
+    conflicting = {
+        "events": [dict(initial["events"][0], direction="out")],
+        "observations": [],
+    }
+    response = c.post("/api/v1/ingestion/batches", json=conflicting)
+
+    assert response.status_code == 409
+    assert c.get("/api/v1/stations/counter-c/crossings").json()[0]["direction"] == "in"
