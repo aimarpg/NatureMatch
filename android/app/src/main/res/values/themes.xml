@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#F4F5F2</color>
+    <color name="ink">#0E1A14</color>
+    <color name="muted">#5D6862</color>
+    <color name="accent">#0B7A55</color>
+
+    <dimen name="touch_target">48dp</dimen>
+
+    <style name="Theme.NatureMatch" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="android:windowBackground">@color/bg</item>
+    </style>
+</resources>

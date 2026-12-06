@@ -19,4 +19,13 @@ sensors:
   uv:     {enabled: false, adc_channel: 4}
   air:    {enabled: false, adc_channel: 6}
 led_bar: {enabled: true, pin: 24}
+# Voluntary check-in/out with the NatureMatch Android app (see docs/checkin.md).
+# M5Stack Unit RFID 2 (WS1850S) on a Grove I2C socket. Not yet verified on hardware.
+checkin:
+  enabled: false
+  i2c_bus: 1
+  i2c_address: 0x28
+  poll_s: 0.2
+  session_expiry_h: 4          # keep equal to SESSION_EXPIRY_MS in the Android app
+  spool: data/checkins.jsonl
 api_url: http://localhost:8000

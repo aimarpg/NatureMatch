@@ -1,0 +1,141 @@
+# Voluntary check-in with the Android app and the RFID 2 reader
+
+**Status (3 December 2026): code written, not verified on hardware.** Neither a real phone nor
+the RFID 2 reader has been tested. The station-side logic is covered only by unit tests with
+simulated phones. The Android app has not been compiled yet.
+
+## Decision
+
+Visitors register entry and exit voluntarily with the NatureMatch Android app. They tap their
+phone on an M5Stack Unit RFID 2 at the entrance. The team decided this on 3 December 2026, and it
+replaces the earlier printed-code (QR) and NFC-tag ideas: no QR codes or NFC tags are used.
+The phone sends only the event (entry or exit), the activity and a random session code.
+
+Consequences to keep in mind:
+
+- **Android only.** iPhones cannot run this kind of card emulation for normal apps. Phones without
+  NFC cannot take part either. Recommendations on the web stay available to everyone.
+- **Separate from occupancy.** Check-ins are never added to or subtracted from the people count
+  from the ultrasonic sensors, and an anonymous exit is never matched to a check-in session.
+- **Privacy.**
+  - The session code is 8 random bytes made for one visit, not a phone or card ID.
+  - Android also uses a random radio ID for card emulation, and the station never stores or
+    logs it.
+  - The app has no internet permission.
+  - Sessions end with exit or after 4 hours.
+- **The web feedback page** (`feedback.html?place=…`) assumed a printed code. It no longer fits
+  this decision and needs a team decision (remove it or adapt it).
+
+## How a tap works
+
+```
+Visitor: open app -> choose activity -> "Preparar entrada" (valid for 2 min)
+Phone near RFID 2:
+  station -> SELECT AID F04E4D43484B
+  phone   -> 01 | event | activity | session(8) | 90 00     (69 85 = nothing prepared)
+  station -> CONFIRM 80 10 00 00 08 session
+  phone   -> 90 00, marks the action done
+Station records the event only after CONFIRM succeeds.
+```
+
+Event codes: 1 = in, 2 = out.
+
+Activity codes (from `config/activity_profiles.yaml`):
+
+| Code | Activity |
+| --- | --- |
+| 1 | `quiet_studying` |
+| 2 | `socialising` |
+| 3 | `exercising` |
+| 4 | `picnicking` |
+| 5 | `relaxing` |
+| 6 | `family_play` |
+
+The protocol is defined twice and must stay in sync:
+
+- [protocol.py](../src/naturematch/station/checkin/protocol.py)
+- [Protocol.kt](../android/app/src/main/java/org/naturematch/checkin/Protocol.kt)
+
+Both test suites check the same payload vector.
+
+## Station (Raspberry Pi)
+
+| File | Role |
+| --- | --- |
+| `station/checkin/protocol.py` | Message format and status words (pure) |
+| `station/checkin/iso14443.py` | ISO 14443-A activation and ISO-DEP blocks, CRC_A, WTX, chaining (pure) |
+| `station/checkin/ws1850s.py` | RFID 2 chip over I2C (MFRC522-compatible registers); only hardware module |
+| `station/checkin/reader.py` | Poll, SELECT, CONFIRM |
+| `station/checkin/sessions.py` | Temporary sessions, expiry, restore after restart |
+| `station/checkin/simulated.py` | Simulated phones for tests and `--simulate` |
+
+Events use `CheckinEvent` in `common/models.py`. They are appended to a local JSONL spool
+(`data/checkins.jsonl`). Sending them to the API is not implemented yet.
+
+```bash
+# Without hardware (simulated phones, writes data/checkins.simulated.jsonl):
+python -m naturematch.station.checkin --simulate
+
+# On the Pi, after copying config/station.example.yaml to config/station.yaml
+# and setting checkin.enabled: true:
+pip install -e ".[pi]"          # includes smbus2
+python -m naturematch.station.checkin --config config/station.yaml
+```
+
+### Minimal Pi setup and diagnose mode
+
+The full `.[pi]` extras are not needed for the reader. From the repository folder on the Pi:
+
+```bash
+sudo raspi-config nonint do_i2c 0          # enable I2C (or raspi-config menu), then reboot
+sudo apt install -y i2c-tools && i2cdetect -y 1   # expect 28
+python3 -m venv .venv && . .venv/bin/activate
+pip install pydantic pyyaml smbus2
+cp config/station.example.yaml config/station.yaml   # then set checkin.enabled: true
+PYTHONPATH=src python -m naturematch.station.checkin --diagnose   # explains each tap, registers nothing
+PYTHONPATH=src python -m naturematch.station.checkin               # real check-in loop
+```
+
+In diagnose mode:
+
+| Status | Meaning |
+| --- | --- |
+| `9000` | The app answered with a prepared entry or exit |
+| `6985` | The app answered, but nothing is prepared in it |
+| `6a82` | Android found no app for the NatureMatch AID: the app is not installed, or another program sent a different AID |
+
+A "type 4 command rejected (6a82)" message seen on 3 December 2026 came from a different reader program that looks for standard NDEF tags. That program cannot talk to the app; use this one.
+
+### First hardware checks (to do)
+
+1. Enable I2C on the Pi.
+2. Connect the RFID 2 to a Grove **I2C** socket of the Base Hat. The team reports that the voltage
+   is compatible; record the module revision.
+3. `i2cdetect -y 1` should show `28`. Note the value printed for the version register at startup.
+4. Tap a MIFARE or NTAG card: the log should say "card or phone without the NatureMatch app".
+   This checks activation without the app.
+5. Tap an Android phone with the app and an entry prepared. Then repeat with screen locked,
+   nothing prepared, and the phone removed early.
+6. Record results in `validation/results/`. Keep simulated and physical results apart.
+
+Known risks:
+
+- The WS1850S is assumed to behave like an MFRC522; this is not confirmed.
+- Phone answer times may need longer timeouts (WTX is handled).
+- Phone cases and the antenna position affect the read range.
+
+## Android app (`android/`)
+
+- Kotlin, minSdk 24, no internet permission.
+- `CheckinApduService` answers the reader.
+- `CheckinStore` keeps the active session and the prepared action.
+- `MainActivity` has the visitor screen in Spanish.
+
+To build:
+
+1. Open the `android/` folder in Android Studio and let it sync Gradle. Only
+   `gradle-wrapper.properties` is included; Android Studio can create the wrapper.
+2. Run on a physical phone with NFC. Emulators cannot do NFC card emulation.
+3. Unit tests: `ProtocolTest`.
+
+The application id `org.naturematch.checkin` is a placeholder. Change it before publishing.

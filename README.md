@@ -11,7 +11,11 @@ IoT station (Raspberry Pi 5) + API + activity assessment + Grafana. See `docs/`.
 
 ## Visitor web UI (status 26 November 2026)
 
-`index.html` ranks places for six activities (`config/activity_profiles.yaml`) after checking must-haves (step-free route, tables, benches). `feedback.html?place=<id>` is the page opened by the printed entrance code (not NFC). The pages are written, but the API endpoints they call (`GET /api/v1/assessments`, `POST /api/v1/feedback`) are not implemented yet; see the [proposed contract](docs/api/README.md). Until then, the pages show an error state. Add `?demo=1` to see them with clearly labelled simulated data. The UI has not been tested in a browser or against InfluxDB data.
+`index.html` ranks places for six activities (`config/activity_profiles.yaml`) after checking must-haves (step-free route, tables, benches). `feedback.html?place=<id>` was written for a printed entrance code, which the team dropped on 3 December 2026; its future needs a decision. The pages are written, but the API endpoints they call (`GET /api/v1/assessments`, `POST /api/v1/feedback`) are not implemented yet; see the [proposed contract](docs/api/README.md). Until then, the pages show an error state. Add `?demo=1` to see them with clearly labelled simulated data. The UI has not been tested in a browser or against InfluxDB data.
+
+## Voluntary check-in (status 3 December 2026)
+
+Visitors can register entry and exit with their activity using the NatureMatch Android app (`android/`). They tap the phone on an M5Stack RFID 2 reader at the entrance. The reader code is in `src/naturematch/station/checkin/` (`python -m naturematch.station.checkin --simulate` runs without hardware). It is written but not tested with a real phone or reader, and the app has not been compiled yet. It works on Android only, and check-ins are kept separate from the people count. See [check-in](docs/checkin.md).
 
 ## Starting Sprint 1
 

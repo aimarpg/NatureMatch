@@ -25,7 +25,7 @@ rangers, a digital DHT11/DHT22, analog sound/light and a UART-mode Grove PN532.
 | Temperature/humidity | D16 | BCM GPIO 16 | Digital DHT11/DHT22; I2C models need an I2C socket |
 | Sound/noise | A0 | HAT ADC channel 0 | Analog module |
 | Light | A2 | HAT ADC channel 2 | Analog module; I2C models need an I2C socket |
-| NFC reader | UART/RPISER | BCM GPIO 14/15 | UART-mode PN532; verify Pi 5 serial routing/setup |
+| RFID reader (check-in) | Grove I2C | I2C bus 1, address 0x28 | M5Stack Unit RFID 2 (WS1850S); team reports compatible voltage (3 Dec 2026); confirm with `i2cdetect -y 1`. Replaces the earlier UART PN532 plan; see [check-in](../checkin.md) |
 | LED bar — unconfirmed | D24 | Model-dependent control pins | Verify both signal assignments |
 | Activity selector — unconfirmed | D22 | Model-dependent | Confirm selector/interface |
 

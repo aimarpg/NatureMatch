@@ -32,6 +32,21 @@ class CrossingEvent(BaseModel):
     ts: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
+class CheckinEvent(BaseModel):
+    """Voluntary phone check-in/out at a station's RFID reader.
+
+    Kept apart from occupancy: never added to or subtracted from the people count.
+    """
+    id: str = Field(default_factory=lambda: uuid4().hex)  # dedupe on resend
+    station_id: str
+    session: str           # random per visit, made by the phone app; not a device or card ID
+    activity: str          # id from config/activity_profiles.yaml
+    event: str             # "in" | "out" | "expired"
+    matched: bool = True   # False: check-out with no known check-in at this station
+    ts: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    quality: Quality = Quality.OK
+
+
 class Assessment(BaseModel):
     place_id: str
     activity: str

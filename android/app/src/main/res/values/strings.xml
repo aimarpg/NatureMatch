@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NatureMatch</string>
+    <string name="service_description">Registro voluntario de entrada y salida en NatureMatch</string>
+    <string name="aid_description">NatureMatch check-in</string>
+
+    <string name="choose">¿Qué vas a hacer?</string>
+    <string name="choose_detail">Elige tu actividad, prepara la entrada y acerca el móvil al lector de la entrada.</string>
+    <string name="activity_question">Actividad</string>
+    <string name="prepare_entry">Preparar entrada</string>
+    <string name="prepare_exit">Preparar salida</string>
+    <string name="cancel">Cancelar</string>
+
+    <string name="tap_reader">Acerca el móvil al lector</string>
+    <string name="prepared_detail">%1$s preparada: %2$s. Mantén el móvil desbloqueado junto al lector. Caduca a las %3$s.</string>
+    <string name="entry">Entrada</string>
+    <string name="exit">Salida</string>
+
+    <string name="inside">Dentro: %1$s</string>
+    <string name="inside_detail">Desde las %1$s. Al irte, prepara la salida y acerca el móvil al lector. Si no, la sesión se cierra sola a las %2$s.</string>
+
+    <string name="toast_entry_done">Entrada registrada</string>
+    <string name="toast_exit_done">Salida registrada</string>
+
+    <string name="no_nfc">Este móvil no es compatible</string>
+    <string name="no_nfc_detail">Hace falta NFC con emulación de tarjeta. Puedes seguir viendo las recomendaciones en la web.</string>
+    <string name="nfc_off">Activa el NFC</string>
+    <string name="nfc_off_detail">El lector de la entrada necesita el NFC del móvil activado.</string>
+    <string name="open_nfc_settings">Abrir ajustes de NFC</string>
+
+    <string name="privacy">Participar es voluntario. La app no tiene acceso a internet y no guarda tu nombre ni el identificador del móvil. Solo envía al lector la actividad y un código aleatorio de esta visita, que se borra al salir o al caducar. Tu registro no se suma al recuento de personas.</string>
+
+    <string name="act_quiet_studying">Estudiar en silencio</string>
+    <string name="act_socialising">Socializar</string>
+    <string name="act_exercising">Hacer ejercicio</string>
+    <string name="act_picnicking">Pícnic</string>
+    <string name="act_relaxing">Relajarse</string>
+    <string name="act_family_play">Jugar en familia</string>
+</resources>
