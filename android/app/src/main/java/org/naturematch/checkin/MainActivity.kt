@@ -12,11 +12,11 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
 import java.text.DateFormat
 import java.util.Date
 
@@ -28,7 +28,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var detail: TextView
     private lateinit var activityLabel: TextView
-    private lateinit var activities: RadioGroup
+    private lateinit var activities: ChipGroup
+    private lateinit var stateCard: View
+    private lateinit var stateLabel: TextView
+    private lateinit var stateBadge: TextView
+    private lateinit var stateTitle: TextView
+    private lateinit var tapHint: View
     private lateinit var primary: Button
     private lateinit var cancel: Button
     private lateinit var nfcSettings: Button
@@ -69,25 +74,29 @@ class MainActivity : AppCompatActivity() {
         detail = findViewById(R.id.detail)
         activityLabel = findViewById(R.id.activity_label)
         activities = findViewById(R.id.activities)
+        stateCard = findViewById(R.id.state_card)
+        stateLabel = findViewById(R.id.state_label)
+        stateBadge = findViewById(R.id.state_badge)
+        stateTitle = findViewById(R.id.state_title)
+        tapHint = findViewById(R.id.tap_hint)
         primary = findViewById(R.id.primary)
         cancel = findViewById(R.id.cancel)
         nfcSettings = findViewById(R.id.nfc_settings)
 
         for ((activityId, label) in labels) {
-            activities.addView(RadioButton(this).apply {
-                text = getString(label)
-                tag = activityId
-                this.id = View.generateViewId()
-                minHeight = resources.getDimensionPixelSize(R.dimen.touch_target)
-            })
+            val pill = layoutInflater.inflate(R.layout.item_activity_pill, activities, false) as Chip
+            pill.text = getString(label)
+            pill.tag = activityId
+            pill.id = View.generateViewId()
+            activities.addView(pill)
         }
-        activities.setOnCheckedChangeListener { _, _ -> render() }
+        activities.setOnCheckedStateChangeListener { _, _ -> render() }
 
         primary.setOnClickListener {
             if (store.active() != null) {
                 store.prepareExit()
             } else {
-                val chosen = activities.findViewById<RadioButton>(activities.checkedRadioButtonId)
+                val chosen = activities.findViewById<Chip>(activities.checkedChipId)
                 (chosen?.tag as? String)?.let { store.prepareEntry(it) }
             }
             render()
@@ -147,34 +156,42 @@ class MainActivity : AppCompatActivity() {
         val active = store.active()
         when {
             prepared != null -> {
-                val what = getString(if (prepared.event == Protocol.EVENT_IN) R.string.entry else R.string.exit)
+                val what = if (prepared.event == Protocol.EVENT_IN) R.string.entry_prepared else R.string.exit_prepared
                 val until = time(prepared.atMillis + CheckinStore.PREPARE_WINDOW_MS)
-                show(R.string.tap_reader,
-                    getString(R.string.prepared_detail, what, label(prepared.activity), until),
-                    chooser = false, primaryText = null, canCancel = true)
+                show(R.string.tap_reader, null, chooser = false, primaryText = null, canCancel = true)
+                showCard(getString(what), label(prepared.activity), getString(R.string.expires_at, until))
+                tapHint.visibility = View.VISIBLE
             }
             active != null -> {
                 val expires = time(active.sinceMillis + CheckinStore.SESSION_EXPIRY_MS)
-                status.text = getString(R.string.inside, label(active.activity))
-                detail.text = getString(R.string.inside_detail, time(active.sinceMillis), expires)
-                activityLabel.visibility = View.GONE
-                activities.visibility = View.GONE
-                primary.visibility = View.VISIBLE
-                primary.text = getString(R.string.prepare_exit)
-                primary.isEnabled = true
-                cancel.visibility = View.GONE
+                show(R.string.inside, getString(R.string.inside_detail, expires), chooser = false,
+                    primaryText = getString(R.string.prepare_exit), canCancel = false)
+                showCard(getString(R.string.inside_since, time(active.sinceMillis)), label(active.activity), null)
             }
             else -> {
                 show(R.string.choose, getString(R.string.choose_detail), chooser = true,
                     primaryText = getString(R.string.prepare_entry), canCancel = false)
-                primary.isEnabled = activities.checkedRadioButtonId != View.NO_ID
+                primary.isEnabled = activities.checkedChipId != View.NO_ID
             }
         }
     }
 
-    private fun show(title: Int, text: String, chooser: Boolean, primaryText: String?, canCancel: Boolean) {
+    /** Dark card (web .top-pick) with the prepared action or the active visit. */
+    private fun showCard(label: String, title: String, badge: String?) {
+        stateLabel.text = label
+        stateTitle.text = title
+        stateBadge.text = badge
+        stateBadge.visibility = if (badge != null) View.VISIBLE else View.GONE
+        stateCard.visibility = View.VISIBLE
+    }
+
+    private fun show(title: Int, text: String?, chooser: Boolean, primaryText: String?, canCancel: Boolean) {
         status.setText(title)
         detail.text = text
+        detail.visibility = if (text != null) View.VISIBLE else View.GONE
+        stateCard.visibility = View.GONE
+        tapHint.visibility = View.GONE
+        primary.isEnabled = true
         activityLabel.visibility = if (chooser) View.VISIBLE else View.GONE
         activities.visibility = if (chooser) View.VISIBLE else View.GONE
         primary.visibility = if (primaryText != null) View.VISIBLE else View.GONE

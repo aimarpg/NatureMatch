@@ -1,9 +1,5 @@
 # Voluntary check-in with the Android app and the RFID 2 reader
 
-**Status (3 December 2026): code written, not verified on hardware.** Neither a real phone nor
-the RFID 2 reader has been tested. The station-side logic is covered only by unit tests with
-simulated phones. The Android app has not been compiled yet.
-
 ## Decision
 
 Visitors register entry and exit voluntarily with the NatureMatch Android app. They tap their
@@ -130,6 +126,10 @@ Known risks:
 - `CheckinApduService` answers the reader.
 - `CheckinStore` keeps the active session and the prepared action.
 - `MainActivity` has the visitor screen in Spanish.
+- The look follows the visitor web UI: the palette in `res/values/colors.xml` copies the
+  `:root` colours of `src/naturematch/web/static/style.css`, and the layout reuses its leaf
+  logo, pills, dark card, buttons and footer. Keep both in sync when either changes. The app
+  still has no internet permission and shows no station data.
 
 To build:
 

@@ -12,12 +12,17 @@
     <string name="cancel">Cancelar</string>
 
     <string name="tap_reader">Acerca el móvil al lector</string>
-    <string name="prepared_detail">%1$s preparada: %2$s. Mantén el móvil desbloqueado junto al lector. Caduca a las %3$s.</string>
-    <string name="entry">Entrada</string>
-    <string name="exit">Salida</string>
+    <string name="entry_prepared">Entrada preparada</string>
+    <string name="exit_prepared">Salida preparada</string>
+    <string name="expires_at">Caduca %1$s</string>
+    <string name="tap_hint_title">Junto al lector de la entrada</string>
+    <string name="tap_hint_detail">Mantén el móvil desbloqueado y apoya la parte trasera en el lector hasta que la app confirme el registro.</string>
 
-    <string name="inside">Dentro: %1$s</string>
-    <string name="inside_detail">Desde las %1$s. Al irte, prepara la salida y acerca el móvil al lector. Si no, la sesión se cierra sola a las %2$s.</string>
+    <string name="inside">Estás dentro</string>
+    <string name="inside_since">Dentro desde las %1$s</string>
+    <string name="inside_detail">Al irte, prepara la salida y acerca el móvil al lector. Si no, la sesión se cierra sola a las %1$s.</string>
+
+    <string name="about_title">Sobre tus datos</string>
 
     <string name="toast_entry_done">Entrada registrada</string>
     <string name="toast_exit_done">Salida registrada</string>
