@@ -56,7 +56,7 @@ class AcquisitionTests(unittest.TestCase):
         finally:
             client.close()
 
-        self.assertEqual(received["url"], "http://station-api/api/v1/observations")
+        self.assertEqual(received["url"], "http://station-api/observations")
         self.assertIn('"station_id":"station-c"', received["body"])
         self.assertIn('"unit":"ADC counts"', received["body"])
         self.assertEqual((receipt.accepted, receipt.duplicates), (1, 0))

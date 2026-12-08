@@ -52,6 +52,11 @@ class IngestionBatch(BaseModel):
         return self
 
 
+class IngestResponse(BaseModel):
+    accepted: int
+    duplicates: int
+
+
 class IngestionReceipt(BaseModel):
     accepted_events: int
     duplicate_events: int

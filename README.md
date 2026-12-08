@@ -314,6 +314,29 @@ Physical sensor operation and Pi 5 compatibility have not been validated.
 
 ### Unified sensor acquisition and API ingestion
 
+Start the API with `make run-api` in the activated project environment, or use
+the loopback-only Uvicorn command below. Open [Swagger UI](http://localhost:8000/)
+to send simulated requests, inspect responses and browse the schemas.
+`/docs` opens the same UI and `/openapi.json` serves the machine-readable contract.
+Swagger UI loads its core assets from jsDelivr.
+
+The HTTP handlers live together in
+[`routes.py`](src/naturematch/service/api/routes.py). App setup is in
+[`app.py`](src/naturematch/service/api/app.py), and storage remains under
+`service/storage/`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/observations` | Send a JSON array of observations. |
+| POST | `/batches` | Send crossings and observations for a single station. |
+| GET | `/stations/{station_id}/latest` | Read the latest received observation per metric. |
+| GET | `/stations/{station_id}/crossings` | Read confirmed crossings in timestamp order. |
+| GET | `/health` | Check whether the API process is responding. |
+
+These paths replace the earlier `/api/v1` routes. Update the API and station
+software together. The station still takes the same base URL with `--api-url`.
+The assessment endpoint is planned.
+
 The station adapters for DHT11/DHT22, analog light and analog sound produce
 `Observation` records with station ID, unique record ID, UTC timestamp, metric,
 value, unit and quality. DHT readings become separate temperature (`C`) and
@@ -323,17 +346,17 @@ invalid samples use `null` values and `missing` or `invalid` quality, never a
 reused value or zero.
 
 `collect_observations()` combines sensor batches, and `acquire_and_post()` sends
-them as a JSON array to `POST /api/v1/observations`. The API returns counts of
+them as a JSON array to `POST /observations`. The API returns counts of
 newly accepted and duplicate IDs. Reusing an ID with different content returns
-HTTP 409. `GET /api/v1/stations/{station_id}/latest` returns the newest timestamp
+HTTP 409. `GET /stations/{station_id}/latest` returns the newest timestamp
 for each metric. The current API keeps received records in process memory only;
 InfluxDB persistence is not implemented.
 
 The entrance counter can submit confirmed crossings and occupancy snapshots
-together to `POST /api/v1/ingestion/batches`. A crossing event has its own ID,
+together to `POST /batches`. A crossing event has its own ID,
 direction (`in`/`out`), station ID and timestamp; the current occupancy remains a
 separate `occupancy` observation in people. `GET
-/api/v1/stations/{station_id}/crossings` returns received crossing events. The
+/stations/{station_id}/crossings` returns received crossing events. The
 counter does not send every ultrasonic sample to the API.
 
 When `count_people.py` is given `--api-url`, it records batches in a local SQLite
@@ -372,8 +395,8 @@ python src/naturematch/tools/hardware/read_ultrasonic_pair.py \
 
 The thresholds above are illustrative only; replace them with measured values.
 Check the counter output, then query
-`/api/v1/stations/entrance-test/latest` and
-`/api/v1/stations/entrance-test/crossings`. Unsent batches remain in the SQLite
+`/stations/entrance-test/latest` and
+`/stations/entrance-test/crossings`. Unsent batches remain in the SQLite
 outbox for retry. Keep plain HTTP restricted to controlled local tests.
 
 ### Standalone ultrasonic distance test

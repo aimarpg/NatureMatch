@@ -4,18 +4,12 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 import httpx
-from pydantic import BaseModel
 
-from naturematch.common.models import IngestionBatch, IngestionReceipt, Observation
+from naturematch.common.models import IngestionBatch, IngestionReceipt, IngestResponse, Observation
 from naturematch.station.sensors.base import Sensor
 
-OBSERVATIONS_PATH = "/api/v1/observations"
-INGESTION_BATCH_PATH = "/api/v1/ingestion/batches"
-
-
-class IngestResponse(BaseModel):
-    accepted: int
-    duplicates: int
+OBSERVATIONS_PATH = "/observations"
+INGESTION_BATCH_PATH = "/batches"
 
 
 def collect_observations(sensors: Iterable[Sensor]) -> list[Observation]:

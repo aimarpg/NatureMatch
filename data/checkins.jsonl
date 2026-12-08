@@ -1,0 +1,4 @@
+{"id":"fd430c905b5341d38e5e70d4ac596a2b","station_id":"NM-01","session":"9362fd9a6230b1a9","activity":"exercising","event":"in","matched":true,"ts":"2026-12-06T14:37:57.415137Z","quality":"ok"}
+{"id":"346b278bb2004a5b85d573b90fa86a56","station_id":"NM-01","session":"9362fd9a6230b1a9","activity":"exercising","event":"out","matched":true,"ts":"2026-12-06T14:38:04.386109Z","quality":"ok"}
+{"id":"9182c6debbf64d4c957b1ae1871dacae","station_id":"NM-01","session":"476157ca71ff1a10","activity":"quiet_studying","event":"in","matched":true,"ts":"2026-12-06T14:38:10.430503Z","quality":"ok"}
+{"id":"0f3b9471723f4ece8bc7306e2e37cc7b","station_id":"NM-01","session":"476157ca71ff1a10","activity":"quiet_studying","event":"out","matched":true,"ts":"2026-12-06T14:38:15.795972Z","quality":"ok"}

@@ -45,7 +45,7 @@ def test_outbox_posts_batch_and_removes_it_after_success(tmp_path):
     with httpx.Client(transport=httpx.MockTransport(handle)) as client:
         assert outbox.flush("http://station-api/", client=client) == 1
 
-    assert received["url"] == "http://station-api/api/v1/ingestion/batches"
+    assert received["url"] == "http://station-api/batches"
     payload = json.loads(received["payload"])
     assert payload["events"][0]["id"] == "event-1"
     assert payload["observations"][0]["id"] == "observation-1"

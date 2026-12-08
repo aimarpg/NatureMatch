@@ -1,1 +1,1 @@
-// fetch /api/v1/... and render; show stale/missing data explicitly
+// Fetch /stations/{station_id}/latest and show stale or missing data explicitly.
