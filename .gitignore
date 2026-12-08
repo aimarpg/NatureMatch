@@ -1,0 +1,15 @@
+# Python bytecode and local virtual environments
+__pycache__/
+*.py[cod]
+/.venv/
+/.venv-grove-test/
+
+# Local configuration
+/.env
+/config/station.yaml
+
+# Local station captures and queues
+/crossing-pairs.jsonl
+/data/checkins.jsonl
+/data/station-outbox.sqlite3
+/data/station-outbox.sqlite3-*
