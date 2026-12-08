@@ -9,6 +9,9 @@ IoT station (Raspberry Pi 5) + API + activity assessment + Grafana. See `docs/`.
 - `src/naturematch/web`        static web UI
 - `deploy/`                    systemd units, Docker stack (InfluxDB, Grafana)
 
+See the [local InfluxDB setup](docs/installation.md#local-influxdb-on-docker-desktop)
+for the standalone Docker Desktop database and the simulated test readings.
+
 ## Starting Sprint 1
 
 Follow the [Sprint 1 task guide](docs/scrum/sprint-1.md) for the setup tasks, sensor tests and starting order. The existing scaffold and its commands need to be checked in [#47](https://github.com/aimarpg/NatureMatch/issues/47) before they are presented as verified installation instructions.
