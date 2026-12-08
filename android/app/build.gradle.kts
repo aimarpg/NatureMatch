@@ -29,10 +29,19 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    // The app bundles the web's simulated demo file (demo-data.json) unchanged: one source for both.
+    sourceSets {
+        getByName("main") {
+            assets.srcDir("../../src/naturematch/web/static/demo")
+        }
+    }
 }
 
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     testImplementation("junit:junit:4.13.2")
+    // Real org.json for local unit tests (Android's copy is only a stub off-device).
+    testImplementation("org.json:json:20240303")
 }

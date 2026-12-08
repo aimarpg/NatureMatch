@@ -17,4 +17,15 @@
     <color name="mint">#7FD8B2</color>
     <color name="disabled_bg">#DDE1DC</color>
     <color name="white">#FFFFFF</color>
+    <color name="line_soft">#EEF0EC</color>
+    <color name="warn_bg">#FFF1DC</color>
+    <color name="warn_ink">#8A4A00</color>
+    <color name="bad_bg">#FDE4E1</color>
+    <color name="bad_ink">#9B2C1F</color>
+    <color name="example_bg">#EDEEF6</color>
+    <color name="example_ink">#4B4F7A</color>
+    <color name="dark_line">#26342C</color>
+    <color name="off">#8C958F</color>
+    <color name="mini_excluded">#ECEEEA</color>
+    <color name="mini_dashed">#C5CCC6</color>
 </resources>

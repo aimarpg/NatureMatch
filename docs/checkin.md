@@ -125,11 +125,16 @@ Known risks:
 - Kotlin, minSdk 24, no internet permission.
 - `CheckinApduService` answers the reader.
 - `CheckinStore` keeps the active session and the prepared action.
-- `MainActivity` has the visitor screen in Spanish.
-- The look follows the visitor web UI: the palette in `res/values/colors.xml` copies the
-  `:root` colours of `src/naturematch/web/static/style.css`, and the layout reuses its leaf
-  logo, pills, dark card, buttons and footer. Keep both in sync when either changes. The app
-  still has no internet permission and shows no station data.
+- `HomeActivity` is the start screen: the same recommendations page as the web (activity pills,
+  must-have switches, top pick, place cards with people, noise, light and temperature readings,
+  reasons, unknown and excluded places, data notes). It shows **simulated demo data only**: the
+  web's `src/naturematch/web/static/demo/demo-data.json`, bundled unchanged as an asset by
+  `app/build.gradle.kts`, and ranked like `demoAssess()` in `app.js` (`Recommendations.kt`,
+  tested in `RecommendationsTest`). It does not read the API or InfluxDB.
+- `MainActivity` is the check-in screen, opened from the "Got there? Check in." card.
+- The app text is in English, worded like the web. The palette in `res/values/colors.xml` copies
+  the `:root` colours of `src/naturematch/web/static/style.css`. Keep both in sync when either
+  changes. The app still has no internet permission.
 
 To build:
 

@@ -106,6 +106,7 @@ class MainActivity : AppCompatActivity() {
             render()
         }
         nfcSettings.setOnClickListener { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }
+        findViewById<View>(R.id.back).setOnClickListener { finish() }   // back to recommendations
     }
 
     override fun onResume() {

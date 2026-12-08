@@ -2,6 +2,7 @@
 <!-- Look and feel copied from the visitor web UI (style.css). Colours: colors.xml. -->
 <resources>
     <dimen name="touch_target">48dp</dimen>
+    <dimen name="grid_gap">8dp</dimen>
 
     <style name="Theme.NatureMatch" parent="Theme.Material3.Light.NoActionBar">
         <item name="colorPrimary">@color/accent</item>
@@ -87,5 +88,44 @@
         <item name="android:textSize">13sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/muted</item>
+    </style>
+
+    <!-- Web .results-head h2 -->
+    <style name="TextAppearance.NatureMatch.Heading" parent="">
+        <item name="android:textSize">20sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:letterSpacing">-0.02</item>
+    </style>
+
+    <!-- Web .sub-h -->
+    <style name="TextAppearance.NatureMatch.SubHeading" parent="">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/ink</item>
+    </style>
+
+    <!-- Web .badge -->
+    <style name="Widget.NatureMatch.Badge" parent="">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <!-- Web .switch-row: label left, grey/green switch right, 52dp tall -->
+    <style name="Widget.NatureMatch.SwitchRow" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="android:minHeight">52dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="thumbTint">@color/white</item>
+        <item name="trackTint">@color/switch_track</item>
+        <item name="trackDecorationTint">@android:color/transparent</item>
     </style>
 </resources>

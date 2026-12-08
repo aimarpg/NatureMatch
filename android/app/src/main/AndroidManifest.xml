@@ -4,9 +4,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.NFC" />
+    <!-- Optional: recommendations work on any phone. The check-in screen checks for NFC card
+         emulation at runtime and explains when the phone is not supported. -->
     <uses-feature
         android:name="android.hardware.nfc.hce"
-        android:required="true" />
+        android:required="false" />
 
     <application
         android:allowBackup="false"
@@ -15,14 +17,21 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.NatureMatch">
 
+        <!-- Recommendations (same layout as the web), with simulated demo data. -->
         <activity
-            android:name=".MainActivity"
+            android:name=".HomeActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Voluntary check-in, opened from the recommendations screen. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:parentActivityName=".HomeActivity" />
 
         <service
             android:name=".CheckinApduService"

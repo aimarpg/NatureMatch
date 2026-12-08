@@ -1,44 +1,136 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- English, worded like the visitor web UI (src/naturematch/web/static/index.html, app.js). -->
 <resources>
     <string name="app_name">NatureMatch</string>
-    <string name="service_description">Registro voluntario de entrada y salida en NatureMatch</string>
+    <string name="service_description">Voluntary NatureMatch entry and exit registration</string>
     <string name="aid_description">NatureMatch check-in</string>
 
-    <string name="choose">¿Qué vas a hacer?</string>
-    <string name="choose_detail">Elige tu actividad, prepara la entrada y acerca el móvil al lector de la entrada.</string>
-    <string name="activity_question">Actividad</string>
-    <string name="prepare_entry">Preparar entrada</string>
-    <string name="prepare_exit">Preparar salida</string>
-    <string name="cancel">Cancelar</string>
+    <!-- Recommendations screen (web index.html) -->
+    <string name="demo_badge">Simulated demo data</string>
+    <string name="home_title">Find your green space</string>
+    <string name="home_intro">Ranked from the latest station readings. No account needed. Your choices stay on this screen and are not stored.</string>
+    <string name="needs_title">Must-haves · checked before ranking</string>
+    <string name="need_step_free">Step-free route</string>
+    <string name="need_tables">Tables recorded</string>
+    <string name="need_benches">Benches recorded</string>
+    <string name="needs_fine">Must-haves only filter places. They are not saved or shared.</string>
+    <string name="places">Places</string>
+    <plurals name="places_for">
+        <item quantity="one">%1$d place for %2$s</item>
+        <item quantity="other">%1$d places for %2$s</item>
+    </plurals>
+    <string name="updated_at">Updated %1$s</string>
+    <string name="unknown_title">Not known yet · not ranked</string>
+    <string name="excluded_title">Doesn\'t meet your must-haves</string>
+    <string name="no_places">No place meets every must-have you picked. Check the places with unknown information below, or change your must-haves.</string>
+    <string name="load_error">Couldn\'t load the demo data (%1$s).</string>
 
-    <string name="tap_reader">Acerca el móvil al lector</string>
-    <string name="entry_prepared">Entrada preparada</string>
-    <string name="exit_prepared">Salida preparada</string>
-    <string name="expires_at">Caduca %1$s</string>
-    <string name="tap_hint_title">Junto al lector de la entrada</string>
-    <string name="tap_hint_detail">Mantén el móvil desbloqueado y apoya la parte trasera en el lector hasta que la app confirme el registro.</string>
+    <string name="top_pick_for">Top pick for %1$s</string>
+    <string name="score_value">%1$s %2$s</string>
+    <string name="demo_score">demo score</string>
+    <string name="not_scored">not scored</string>
+    <string name="example_place">Example place</string>
+    <string name="station_tag">Station %1$s</string>
+    <string name="joined">%1$s · %2$s</string>
+    <string name="stale_notice">Some readings are stale (latest %1$s). They may not reflect conditions now.</string>
+    <string name="why_rank">Why this rank</string>
+    <string name="reason_bullet">•  %1$s</string>
+    <string name="source_line">Simulated data · %1$s · measured %2$s (%3$s) · %4$s</string>
+    <string name="no_readings">No readings yet</string>
 
-    <string name="inside">Estás dentro</string>
-    <string name="inside_since">Dentro desde las %1$s</string>
-    <string name="inside_detail">Al irte, prepara la salida y acerca el móvil al lector. Si no, la sesión se cierra sola a las %1$s.</string>
+    <string name="metric_people">People (est.)</string>
+    <string name="metric_people_sub">Estimate · one entrance</string>
+    <string name="metric_people_short">people</string>
+    <string name="metric_noise">Noise (relative)</string>
+    <string name="metric_noise_sub">Raw level · uncalibrated</string>
+    <string name="metric_noise_short">noise</string>
+    <string name="metric_light">Light</string>
+    <string name="metric_light_sub">Approximate</string>
+    <string name="metric_light_short">light</string>
+    <string name="metric_temp">Temperature</string>
+    <string name="metric_temp_short">temp</string>
+    <string name="humidity_value">%1$d%% humidity</string>
+    <string name="humidity_missing">Humidity: no reading</string>
+    <string name="no_reading">No reading</string>
+    <string name="missing_from_data">Missing from the data</string>
+    <string name="lux_value">%1$s lx</string>
+    <string name="celsius_value">%1$.1f °C</string>
 
-    <string name="about_title">Sobre tus datos</string>
+    <string name="tables_yes">Tables recorded</string>
+    <string name="tables_no">No tables recorded</string>
+    <string name="tables_unknown">Tables not surveyed</string>
+    <string name="benches_yes">benches recorded</string>
+    <string name="benches_no">no benches recorded</string>
+    <string name="benches_unknown">benches not surveyed</string>
+    <string name="facilities_line">%1$s, %2$s. Availability not known.</string>
 
-    <string name="toast_entry_done">Entrada registrada</string>
-    <string name="toast_exit_done">Salida registrada</string>
+    <string name="need_word_step_free">a step-free route</string>
+    <string name="need_word_tables">tables</string>
+    <string name="need_word_benches">benches</string>
+    <string name="unknown_why">Not surveyed yet: %1$s. Check before you go.</string>
+    <string name="excluded_why">Not recorded: %1$s.</string>
 
-    <string name="no_nfc">Este móvil no es compatible</string>
-    <string name="no_nfc_detail">Hace falta NFC con emulación de tarjeta. Puedes seguir viendo las recomendaciones en la web.</string>
-    <string name="nfc_off">Activa el NFC</string>
-    <string name="nfc_off_detail">El lector de la entrada necesita el NFC del móvil activado.</string>
-    <string name="open_nfc_settings">Abrir ajustes de NFC</string>
+    <string name="quality_ok">ok</string>
+    <string name="quality_stale">stale</string>
+    <string name="quality_missing">missing</string>
+    <string name="quality_experimental">experimental</string>
+    <string name="quality_simulated">simulated</string>
 
-    <string name="privacy">Participar es voluntario. La app no tiene acceso a internet y no guarda tu nombre ni el identificador del móvil. Solo envía al lector la actividad y un código aleatorio de esta visita, que se borra al salir o al caducar. Tu registro no se suma al recuento de personas.</string>
+    <string name="ago_now">just now</string>
+    <string name="ago_min">%1$d min ago</string>
+    <string name="ago_h">%1$d h ago</string>
+    <string name="ago_d">%1$d d ago</string>
 
-    <string name="act_quiet_studying">Estudiar en silencio</string>
-    <string name="act_socialising">Socializar</string>
-    <string name="act_exercising">Hacer ejercicio</string>
-    <string name="act_picnicking">Pícnic</string>
-    <string name="act_relaxing">Relajarse</string>
-    <string name="act_family_play">Jugar en familia</string>
+    <string name="checkin_card_title">Got there? Check in.</string>
+    <string name="checkin_card_detail">Choose your activity and tap your phone on the reader at the entrance. It is voluntary.</string>
+
+    <string name="about_data_title">About this data</string>
+    <string name="about_data">These are simulated demo readings, not measurements. Scores are hand-written demo values.\nPeople counts are estimates from one monitored entrance. They are not a whole-area count.\nNoise is a relative level from an uncalibrated sensor, not a dB measurement. Busy does not mean noisy.\nA recorded table or bench does not mean one is free when you arrive.</string>
+
+    <!-- Check-in screen -->
+    <string name="back">Back</string>
+    <string name="choose">What are you going to do?</string>
+    <string name="choose_detail">Choose your activity, prepare your entry and tap your phone on the reader at the entrance.</string>
+    <string name="activity_question">Activity</string>
+    <string name="prepare_entry">Prepare entry</string>
+    <string name="prepare_exit">Prepare exit</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="tap_reader">Tap your phone on the reader</string>
+    <string name="entry_prepared">Entry prepared</string>
+    <string name="exit_prepared">Exit prepared</string>
+    <string name="expires_at">Expires %1$s</string>
+    <string name="tap_hint_title">At the entrance reader</string>
+    <string name="tap_hint_detail">Keep your phone unlocked and hold its back against the reader until the app confirms.</string>
+
+    <string name="inside">You\'re checked in</string>
+    <string name="inside_since">Checked in since %1$s</string>
+    <string name="inside_detail">When you leave, prepare your exit and tap your phone on the reader. Otherwise the session closes by itself at %1$s.</string>
+
+    <string name="about_title">About your data</string>
+
+    <string name="toast_entry_done">Entry registered</string>
+    <string name="toast_exit_done">Exit registered</string>
+
+    <string name="no_nfc">This phone is not supported</string>
+    <string name="no_nfc_detail">Check-in needs NFC with card emulation. You can still see the recommendations on the main screen.</string>
+    <string name="nfc_off">Turn on NFC</string>
+    <string name="nfc_off_detail">The entrance reader needs your phone\'s NFC turned on.</string>
+    <string name="open_nfc_settings">Open NFC settings</string>
+
+    <string name="privacy">Taking part is voluntary. The app has no internet access and does not store your name or your phone\'s identifier. It only sends the reader your activity and a random code for this visit, which is deleted when you leave or when it expires. Your check-in is not added to the people count.</string>
+
+    <!-- Labels and titles match NM.ACTIVITIES in src/naturematch/web/static/common.js. -->
+    <string name="act_quiet_studying">Quiet study</string>
+    <string name="act_socialising">Socialising</string>
+    <string name="act_exercising">Exercise</string>
+    <string name="act_picnicking">Picnic</string>
+    <string name="act_relaxing">Relaxing</string>
+    <string name="act_family_play">Family play</string>
+    <string name="title_quiet_studying">quiet study</string>
+    <string name="title_socialising">socialising</string>
+    <string name="title_exercising">exercise</string>
+    <string name="title_picnicking">a picnic</string>
+    <string name="title_relaxing">relaxing</string>
+    <string name="title_family_play">family play</string>
 </resources>
