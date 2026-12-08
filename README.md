@@ -7,10 +7,10 @@ IoT station (Raspberry Pi 5) + API + activity assessment + Grafana. See `docs/`.
 - `src/naturematch/service`    HTTP/JSON API scaffold + InfluxDB adapter placeholder
 - `src/naturematch/assessment` access filter + activity profiles (pure logic)
 - `src/naturematch/web`        static web UI
-- `deploy/`                    systemd units, Docker stack (InfluxDB, Grafana)
+- `deploy/`                    systemd units and Docker Compose for the API and InfluxDB
 
-See the [local InfluxDB setup](docs/installation.md#local-influxdb-on-docker-desktop)
-for the standalone Docker Desktop database and the simulated test readings.
+See the [local Docker Compose setup](docs/installation.md#local-api-and-influxdb-on-docker-desktop)
+to start the API and InfluxDB together and view simulated test readings.
 
 ## Starting Sprint 1
 
