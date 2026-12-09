@@ -58,10 +58,10 @@ class IngestResponse(BaseModel):
 
 
 class IngestionReceipt(BaseModel):
-    accepted_events: int
-    duplicate_events: int
-    accepted_observations: int
-    duplicate_observations: int
+    accepted_events: int = Field(ge=0, strict=True)
+    duplicate_events: int = Field(ge=0, strict=True)
+    accepted_observations: int = Field(ge=0, strict=True)
+    duplicate_observations: int = Field(ge=0, strict=True)
 
 
 class Assessment(BaseModel):

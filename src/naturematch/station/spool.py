@@ -108,12 +108,17 @@ class OutboxSender:
         while True:
             self._wake.wait(self.retry_interval)
             self._wake.clear()
+            # A stop requested during an earlier flush may follow an enqueue
+            # which was too late for that flush's snapshot.
+            stopping = self._stop.is_set()
             try:
-                self.outbox.flush(self.api_url)
+                sent = self.outbox.flush(self.api_url)
+                if sent:
+                    logger.info("Delivered %d station batch(es)", sent)
             except (httpx.HTTPError, ValidationError, sqlite3.Error) as exc:
                 logger.warning(
                     "Could not deliver station outbox; queued records will be retried: %s",
                     exc,
                 )
-            if self._stop.is_set():
+            if stopping:
                 return

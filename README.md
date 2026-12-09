@@ -4,7 +4,7 @@ IoT station (Raspberry Pi 5) + API + activity assessment + Grafana. See `docs/`.
 ## Layout
 - `src/naturematch/station`    sensors, entrance counting and local feedback (Pi scaffold)
 - `src/naturematch/common`     shared data model (Observation, Quality, units)
-- `src/naturematch/service`    HTTP/JSON API with InfluxDB storage
+- `src/naturematch/service`    HTTP/JSON API and InfluxDB storage
 - `src/naturematch/assessment` access filter + activity profiles (pure logic)
 - `src/naturematch/web`        static web UI
 - `deploy/`                    systemd units and Docker Compose for the API and InfluxDB
@@ -24,12 +24,12 @@ Follow the [Sprint 1 task guide](docs/scrum/sprint-1.md) for the setup tasks, se
 
 NatureMatch is a proposed Internet of Things system to help people choose nearby green spaces that suit their intended activity, available time, preferences and access needs. Connected monitoring stations would measure visitor movements and environmental conditions, while a web application would turn those measurements into explained recommendations for studying, running, relaxing or meeting others outdoors.
 
-**Project status: software prototype.** Shared DHT11/DHT22, light and sound
-observation adapters have software tests with mocked drivers. The API can
-persist observations and crossings to InfluxDB. Physical sensor operation,
-calibration, the continuous station runner and the complete live Pi-to-database
-pipeline remain unvalidated or unimplemented. This README summarizes the
-[project proposal](Documents/IoTChallenge.pdf).
+**Project status: prototype software.** The environmental station runner queues
+observations in SQLite and sends them to the API. In Docker Compose the API
+stores observations and confirmed crossings in InfluxDB. The software
+tests use simulated readings or mocked hardware. Physical operation of the full
+pipeline and sensor calibration still require validation. This README summarizes
+the [project proposal](Documents/IoTChallenge.pdf).
 
 ## Purpose and intended users
 
@@ -338,69 +338,90 @@ These paths replace the earlier `/api/v1` routes. Update the API and station
 software together. The station still takes the same base URL with `--api-url`.
 The assessment endpoint is planned.
 
-The station adapters for DHT11/DHT22, analog light and analog sound produce
-`Observation` records with station ID, unique record ID, UTC timestamp, metric,
-value, unit and quality. DHT readings become separate temperature (`C`) and
-humidity (`%`) observations. Light and noise remain raw `"ADC counts"` with
-`experimental` quality; they are not lux or decibel measurements. Failed or
-invalid samples use `null` values and `missing` or `invalid` quality, never a
-reused value or zero.
+#### Run the environmental station on the Pi
 
-`collect_observations()` combines sensor batches, and `acquire_and_post()` sends
-them as a JSON array to `POST /observations`. The API returns counts of
-newly accepted and duplicate IDs. Reusing an ID with different content returns
-HTTP 409. `GET /stations/{station_id}/latest` returns the newest observation
-for each metric. In [Docker Compose](docs/installation.md), new records are
-written to InfluxDB before the API sends a successful receipt.
-Direct runs without `NM_INFLUX_URL` use in-memory storage for development.
+The [station runner](src/naturematch/station/main.py) samples the enabled sensors
+at `sampling.environment_s` in [station YAML](config/station.example.yaml).
+The DHT adapter reads the digital temperature/humidity module. The light and
+sound adapters read the Grove Base Hat ADC via I2C. A cycle with all three
+enabled yields four observations: temperature (`C`), humidity (`%`), light and
+noise (both raw `ADC counts`). Each observation has a unique ID, station ID,
+UTC timestamp, metric, value, unit, and quality. Failed or invalid readings
+carry `null` and a `missing` or `invalid` quality status.
 
-The entrance counter can submit confirmed crossings and occupancy snapshots
-together to `POST /batches`. A crossing event has its own ID,
-direction (`in`/`out`), station ID and timestamp; the current occupancy remains a
-separate `occupancy` observation in people. `GET
-/stations/{station_id}/crossings` returns received crossing events. The
-counter does not send every ultrasonic sample to the API.
+The runner writes each cycle to `data/environment-outbox.sqlite3` before sending.
+A background thread sends the JSON batch to `POST /batches` and removes it
+after the API accounts for every record as accepted or already received.
+When delivery fails, the Pi keeps sampling
+and retries the queued records with their original IDs and timestamps. The API
+counts identical resends as duplicates and rejects conflicting IDs with HTTP 409.
+With Docker Compose it acknowledges new records after InfluxDB confirms the
+write. If storage is unavailable, the API returns HTTP 503 and the Pi keeps the
+batch for retry. A development API started without InfluxDB settings uses memory.
 
-When `count_people.py` is given `--api-url`, it records batches in a local SQLite
-outbox and sends them on a background thread, retrying after connection failures
-without blocking crossing detection. The default outbox is
-`data/station-outbox.sqlite3`; it can be changed with `--outbox`. If
-InfluxDB is unavailable, the configured API returns HTTP 503 and the
-outbox keeps the batch for retry. The environmental acquisition helper
-still sends directly to `/observations`.
-
-The sensor adapters and API contract have software tests with mocked drivers.
-The user reports individual DHT, noise and ultrasonic checks working on their Pi;
-this does not validate crossing accuracy, sensor calibration or the new live
-counter-to-API path.
-
-For a physical counter-to-API check, start the API in one Raspberry Pi terminal
-from the repository root and activated project environment:
+Use the API server's base URL as `API_URL` in
+`~/.config/naturematch/station.env` for the user running the station. The runner
+checks `--api-url`, the exported `API_URL`, the file and finally YAML `api_url`,
+in that order. From the repository root in the Pi's project Python environment,
+try one sample with a separate demo station ID and temporary database:
 
 ```bash
-PYTHONPATH=src python -m uvicorn naturematch.service.api.app:app --host 127.0.0.1 --port 8000
+PYTHONPATH=src python -m naturematch.station.main --simulate --once \
+  --station-id demo-pi --outbox "$(mktemp -d)/demo.sqlite3"
 ```
 
-In another terminal, run the paired sensors through the counter. Start from a
-known count, use thresholds measured for the test passage, and compare the
-confirmed directions and occupancy against a manual tally:
+From the Pi, use the same API base URL to check connectivity and read the results.
+For example, replace `192.168.10.20` with the server's IP on the isolated test network.
 
 ```bash
+curl -fsS http://192.168.10.20:8000/health
+curl -fsS http://192.168.10.20:8000/stations/demo-pi/latest
+```
+
+Look for four `simulated` readings in the second response. For physical readings, verify model,
+voltage, connections and drivers using the [hardware inventory](docs/hardware/pin-inventory.md)
+and the standalone sensor checks above. Confirm the settings in
+`config/station.yaml` (copy the example if needed), then run:
+
+```bash
+PYTHONPATH=src python -m naturematch.station.main
+```
+
+Add `--once` to take one sample and exit after an upload attempt. A failed
+one-shot upload exits with status 1 and leaves the batch queued. Omit
+`--once` for continuous sampling. Use the YAML station ID when querying data.
+For a Compose API on an isolated LAN, see [server binding](docs/installation.md#local-api-and-influxdb-on-docker-desktop).
+
+#### Send ultrasonic crossing events from the Pi
+
+Run the ultrasonic pipeline in a second terminal. The paired reader emits
+distance samples and the counter uses the order in which the two zones become
+occupied to confirm entries and exits. It sends a crossing event and an
+occupancy observation to `POST /batches`. Its retry queue,
+`data/station-outbox.sqlite3`, is separate from the environmental queue.
+Use the same station ID for both processes to see occupancy and environmental
+observations in one latest-reading response. Voluntary NFC check-ins are
+separate.
+
+Start from a known count and replace the example thresholds with values measured
+for your passage. The settings file is used here as a shell assignment:
+
+```bash
+. ~/.config/naturematch/station.env
 python src/naturematch/tools/hardware/read_ultrasonic_pair.py \
-  --samples 600 --interval 0.1 --station-id entrance-test \
+  --samples 600 --interval 0.1 --station-id NM-01 \
   | tee crossing-pairs.jsonl \
   | PYTHONPATH=src python -m naturematch.tools.count_people \
       --initial-count 0 \
       --a-enter-cm 65 --a-clear-cm 75 \
       --b-enter-cm 80 --b-clear-cm 90 \
-      --api-url http://127.0.0.1:8000
+      --api-url "${API_URL:?Set API_URL in station.env}"
 ```
 
-The thresholds above are illustrative only; replace them with measured values.
-Check the counter output, then query
-`/stations/entrance-test/latest` and
-`/stations/entrance-test/crossings`. Unsent batches remain in the SQLite
-outbox for retry. Keep plain HTTP restricted to controlled local tests.
+Compare the directions and occupancy against a manual tally, then query
+`/stations/NM-01/latest` and `/stations/NM-01/crossings`. Whole-area occupancy
+requires every entrance to be covered. Keep plain HTTP restricted to controlled
+isolated-network tests.
 
 ### Standalone ultrasonic distance test
 
@@ -493,8 +514,8 @@ the paired ultrasonic diagnostic and adds the detected zone, crossing direction,
 and estimated occupancy to each record. The crossing logic lives in
 [the station counter package](src/naturematch/station/counter/). It runs locally
 with Python 3.11 or newer. Live acquisition also needs the working Grove setup
-described above. The counter can use the SQLite outbox with `--api-url`.
-The continuous station runner remains scaffolded.
+described above. The counter can deliver confirmed crossings through the
+[API pipeline](#send-ultrasonic-crossing-events-from-the-pi).
 
 From the repository root, test with simulated sensor readings. This command
 needs no third-party packages or Pi.

@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 import httpx
+from pydantic import ValidationError
 
 from naturematch.common.models import IngestionBatch, IngestionReceipt, IngestResponse, Observation
 from naturematch.station.sensors.base import Sensor
@@ -42,18 +43,25 @@ def post_ingestion_batch(
     *,
     client: httpx.Client | None = None,
 ) -> IngestionReceipt:
-    payload = batch.model_dump(mode="json")
+    if client is None:
+        with httpx.Client(timeout=5.0) as session:
+            return post_ingestion_batch(api_url, batch, client=session)
+
     endpoint = f"{api_url.rstrip('/')}{INGESTION_BATCH_PATH}"
+    response = client.post(endpoint, json=batch.model_dump(mode="json"))
+    response.raise_for_status()
+    try:
+        receipt = IngestionReceipt.model_validate_json(response.content)
+    except ValidationError as exc:
+        raise httpx.DecodingError("Invalid ingestion receipt", request=response.request) from exc
 
-    if client is not None:
-        response = client.post(endpoint, json=payload)
-        response.raise_for_status()
-        return IngestionReceipt.model_validate(response.json())
-
-    with httpx.Client(timeout=5.0) as session:
-        response = session.post(endpoint, json=payload)
-        response.raise_for_status()
-        return IngestionReceipt.model_validate(response.json())
+    events = receipt.accepted_events + receipt.duplicate_events
+    observations = receipt.accepted_observations + receipt.duplicate_observations
+    if events != len(batch.events) or observations != len(batch.observations):
+        raise httpx.DecodingError(
+            "Ingestion receipt does not account for every batch record", request=response.request
+        )
+    return receipt
 
 
 def acquire_and_post(

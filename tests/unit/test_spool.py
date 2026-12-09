@@ -81,3 +81,53 @@ def test_outbox_keeps_same_batch_for_retry_after_http_failure(tmp_path):
         assert outbox.flush("http://station-api", client=client) == 1
 
     assert outbox.pending() == []
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(202, text="not a JSON receipt"),
+        httpx.Response(
+            202,
+            json={
+                "accepted_events": 1,
+                "duplicate_events": 0,
+                "accepted_observations": 0,
+                "duplicate_observations": 0,
+            },
+        ),
+    ],
+)
+def test_outbox_keeps_batch_without_complete_receipt(tmp_path, response):
+    outbox = SQLiteOutbox(tmp_path / "outbox.sqlite3")
+    outbox.enqueue(make_batch())
+    original = outbox.pending()
+
+    with httpx.Client(
+        transport=httpx.MockTransport(lambda _request: response)
+    ) as client, pytest.raises(httpx.HTTPError):
+        outbox.flush("http://station-api", client=client)
+
+    assert outbox.pending() == original
+
+
+def test_outbox_accepts_a_receipt_for_an_identical_resend(tmp_path):
+    outbox = SQLiteOutbox(tmp_path / "outbox.sqlite3")
+    outbox.enqueue(make_batch())
+
+    with httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _request: httpx.Response(
+                202,
+                json={
+                    "accepted_events": 0,
+                    "duplicate_events": 1,
+                    "accepted_observations": 0,
+                    "duplicate_observations": 1,
+                },
+            )
+        )
+    ) as client:
+        assert outbox.flush("http://station-api", client=client) == 1
+
+    assert outbox.pending() == []

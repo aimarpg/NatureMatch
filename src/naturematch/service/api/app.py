@@ -45,6 +45,7 @@ app = FastAPI(
     version="0.1.0",
     docs_url=None,
     lifespan=lifespan,
+    lifespan=lifespan,
     description="""Submit sensor observations and entrance crossings from NatureMatch stations.
 
 ### Try the API

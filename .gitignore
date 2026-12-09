@@ -7,4 +7,6 @@
 /.ruff_cache/
 *.egg-info/
 /data/station-outbox.sqlite3
+/data/environment-outbox.sqlite3
+/data/environment-outbox.sqlite3-*
 /.env

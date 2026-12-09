@@ -1,22 +1,23 @@
-# Legacy infrared scaffold, NOT a verified wiring guide or ultrasonic setup.
-# The current hardware uses two ultrasonic sensors; see
-# docs/hardware/pin-inventory.md for provisional reservations and required checks.
-# Distance acquisition/configuration and counting integration remain unimplemented.
+# Environmental station settings. Verify the models and connections against
+# docs/hardware/pin-inventory.md before enabling physical acquisition.
 station_id: NM-01
 simulate: false
 sampling:
   environment_s: 10
   stale_after_s: 60
+# Legacy IR settings. Run the separate ultrasonic counter for occupancy.
 ir:
   outer_pin: 5      # beam A (outside)
   inner_pin: 6      # beam B (inside)
   max_gap_ms: 1500
   initial_count: 0
 sensors:
-  dht:    {enabled: true,  pin: 16}
-  sound:  {enabled: true,  adc_channel: 0}
-  light:  {enabled: true,  adc_channel: 2}
+  dht:    {enabled: true,  model: "11", pin: 16}
+  sound:  {enabled: true,  adc_channel: 0, adc_address: 0x08}
+  light:  {enabled: true,  adc_channel: 2, adc_address: 0x08}
   uv:     {enabled: false, adc_channel: 4}
   air:    {enabled: false, adc_channel: 6}
 led_bar: {enabled: true, pin: 24}
+# Fallback for a local API. Set API_URL in ~/.config/naturematch/station.env
+# on the Pi to use another server.
 api_url: http://localhost:8000
