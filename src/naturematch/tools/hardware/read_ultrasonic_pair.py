@@ -1,4 +1,4 @@
-"""Read Grove Ultrasonic Distance Sensor V2.0 modules on BCM 5 and 18.
+"""Read two Grove Ultrasonic Distance Sensor V2.0 modules.
 
 Combine sequential experimental distances in one JSON record per pair.
 Confirm voltage, wiring and Pi 5 driver compatibility before use.
@@ -44,6 +44,7 @@ def read_sensor(sensor, pin):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", help="Station YAML for ultrasonic pins (defaults: BCM 5 and 18)")
     parser.add_argument("--station-id", default="sensor-test")
     parser.add_argument("--samples", type=int, default=10, help="Number of pairs (default: 10)")
     parser.add_argument("--interval", type=float, default=2.0,
@@ -56,11 +57,20 @@ def main(argv=None):
     if not args.station_id.strip():
         parser.error("--station-id must not be empty")
 
+    pins = (5, 18)
+    if args.config:
+        from naturematch.common.config import load_ultrasonic_pins
+
+        try:
+            pins = load_ultrasonic_pins(args.config)
+        except ValueError as exc:
+            parser.error(str(exc))
+
     try:
         with contextlib.redirect_stdout(sys.stderr):
             from grove.grove_ultrasonic_ranger import GroveUltrasonicRanger
 
-            sensors = [(pin, GroveUltrasonicRanger(pin)) for pin in (5, 18)]
+            sensors = [(pin, GroveUltrasonicRanger(pin)) for pin in pins]
     except (Exception, SystemExit) as exc:
         print(f"Cannot initialize ultrasonic sensors: {exc}. Check grove.py installation, "
               "Base Hat wiring and Pi 5 driver compatibility.", file=sys.stderr)

@@ -10,15 +10,17 @@ and NFC remains optional for the MVP.
 
 The [proposal](../../Documents/IoTChallenge.pdf) specifies two infrared detection points.
 We will instead test two ultrasonic sensors at successive positions along the entrance,
-using distance changes and their order to estimate entry/exit. Alternate measurements to
-limit acoustic interference; counting accuracy still needs validation. The existing
-infrared code and configuration do not implement this change.
+using distance changes and their order to estimate entry/exit. The paired reader
+alternates measurements to limit acoustic interference. Counting accuracy still needs
+validation. [Station YAML](../../config/station.yaml) lists both ultrasonic pins and
+the LCD bus and address. The entrance tools and LCD diagnostic read these settings
+when launched with `--config`.
 
 ## Proposed socket reservations
 
 **Provisional:** confirm exact module models/revisions, 3.3 V compatibility, interfaces
 and Pi 5 driver support before wiring. The table assumes single-SIG Grove ultrasonic
-rangers, a digital DHT11/DHT22, analog sound/light and a UART-mode Grove PN532.
+rangers, a digital DHT11/DHT22 and analog sound/light.
 
 | Component | Reserved socket | Signal/channel | Condition |
 | --- | --- | --- | --- |
@@ -27,15 +29,14 @@ rangers, a digital DHT11/DHT22, analog sound/light and a UART-mode Grove PN532.
 | Temperature/humidity | D16 | BCM GPIO 16 | Digital DHT11/DHT22; I2C models need an I2C socket |
 | Sound/noise | A0 | HAT ADC channel 0 | Analog module; ADC address `0x08` responded in the reported 3 Dec 2026 Pi test |
 | Light | A2 | HAT ADC channel 2 | Analog module; ADC address `0x08` responded in the reported 3 Dec 2026 Pi test; I2C models need an I2C socket |
-| NFC reader | UART/RPISER | BCM GPIO 14/15 | UART-mode PN532; verify Pi 5 serial routing/setup |
+| NFC reader (optional) | Model-dependent | Model-dependent | See the [standalone NFC diagnostic](../../README.md#standalone-nfc-payload-test) for the M5Stack Unit RFID2 |
 | Grove 16x2 LCD (White on Blue) | Any socket marked I2C | I2C bus 1, address `0x3E`. SDA BCM 2, SCL BCM 3 | Use the Base Hat's 3.3 V Grove supply |
 | Activity selector — unconfirmed | D22 | Model-dependent | Confirm selector/interface |
 
 D labels use BCM numbering, not physical header pin numbers; A labels refer to HAT
 ADC channels. Some modules use both signal wires: check the full socket pinout.
 See manufacturer references for the [Base Hat](https://wiki.seeedstudio.com/Grove_Base_Hat_for_Raspberry_Pi/),
-[ultrasonic ranger](https://wiki.seeedstudio.com/Grove-Ultrasonic_Ranger/) and
-[NFC reader](https://wiki.seeedstudio.com/Grove_NFC/).
+[ultrasonic ranger](https://wiki.seeedstudio.com/Grove-Ultrasonic_Ranger/).
 
 ## Connecting the LCD
 

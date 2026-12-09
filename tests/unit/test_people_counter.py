@@ -5,6 +5,8 @@ import io
 import json
 import unittest
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from naturematch.tools.count_people import main
@@ -16,7 +18,7 @@ B = (100, 60)
 
 
 class PeopleCounterTests(unittest.TestCase):
-    def replay(self, pairs, *, interval=200, initial=0, times=None):
+    def replay(self, pairs, *, interval=200, initial=0, times=None, pins=(5, 18), extra=()):
         start = datetime(2026, 1, 1, tzinfo=UTC)
         records = []
         for index, (a, b) in enumerate(pairs):
@@ -28,7 +30,7 @@ class PeopleCounterTests(unittest.TestCase):
                 "sensors": [
                     {"pin_bcm": pin, "ts": ts, "distance": {"value": value, "unit": "cm"},
                      "quality": "missing" if value is None else "experimental"}
-                    for pin, value in [(5, a), (18, b)]
+                    for pin, value in zip(pins, (a, b))
                 ],
             }))
         output = io.StringIO()
@@ -37,8 +39,19 @@ class PeopleCounterTests(unittest.TestCase):
                 "--initial-count", str(initial),
                 "--a-enter-cm", "65", "--a-clear-cm", "75",
                 "--b-enter-cm", "80", "--b-clear-cm", "90",
+                *extra,
             ])
         return code, [json.loads(line) for line in output.getvalue().splitlines()]
+
+    def test_counts_with_pins_from_station_config(self):
+        with TemporaryDirectory() as directory:
+            config = Path(directory) / "station.yaml"
+            config.write_text("ultrasonic: {a_pin_bcm: 17, b_pin_bcm: 27}\n")
+            code, rows = self.replay(
+                [CLEAR, A, BOTH, B, CLEAR], pins=(17, 27), extra=("--config", str(config))
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(rows[-1]["crossing"], "in")
 
     def test_counts_full_crossings_at_different_speeds(self):
         for interval in (200, 450):

@@ -8,8 +8,11 @@ import io
 import json
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
+
+from naturematch.tools.hardware.test_lcd import main as lcd_main
 
 SCRIPT = Path(__file__).parents[2] / "src/naturematch/tools/hardware/write_lcd.py"
 
@@ -19,6 +22,25 @@ def load_tool():
     tool = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tool)
     return tool
+
+
+class StationLCDConfigTests(unittest.TestCase):
+    def test_lcd_diagnostic_uses_configured_bus_and_address(self):
+        smbus = MagicMock()
+        with TemporaryDirectory() as directory:
+            config = Path(directory) / "station.yaml"
+            config.write_text("lcd: {i2c_bus: 2, i2c_address: 0x3f}\n")
+            with (
+                patch.dict("sys.modules", {"smbus2": SimpleNamespace(SMBus=smbus)}),
+                patch("time.sleep"),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                code = lcd_main(["--config", str(config)])
+        self.assertEqual(code, 0)
+        smbus.assert_called_once_with(2)
+        writes = smbus.return_value.__enter__.return_value.write_byte_data.call_args_list
+        self.assertTrue(writes)
+        self.assertEqual({call.args[0] for call in writes}, {0x3F})
 
 
 class FakeLCD:

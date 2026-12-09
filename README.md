@@ -16,7 +16,7 @@ to start the API and InfluxDB together and view simulated test readings.
 
 Follow the [Sprint 1 task guide](docs/scrum/sprint-1.md) for the setup tasks, sensor tests and starting order. The existing scaffold and its commands need to be checked in [#47](https://github.com/aimarpg/NatureMatch/issues/47) before they are presented as verified installation instructions.
 
-**Hardware update (19 November 2026)** The available counting hardware is two ultrasonic distance sensors, replacing the proposal's infrared pairs. A Grove 16x2 LCD (White on Blue) replaces the proposal's LED bar for local feedback. The reported inventory also includes light, temperature/humidity, sound and an optional NFC reader. Availability of the activity selector is unconfirmed. See the [wiring and pin inventory](docs/hardware/pin-inventory.md) for socket reservations and compatibility checks. The infrared and LED bar references in the project description below reflect the original proposal and planning documents.
+**Hardware update (19 November 2026)** The available counting hardware is two ultrasonic distance sensors, replacing the proposal's infrared pairs. A Grove 16x2 LCD (White on Blue) replaces the proposal's LED bar for local feedback. The reported inventory also includes light, temperature/humidity, sound and an optional NFC reader. Availability of the activity selector is unconfirmed. See the [wiring and pin inventory](docs/hardware/pin-inventory.md) for socket reservations and compatibility checks. The original proposal and planning documents retain their infrared and LED bar designs.
 
 # Project description
 
@@ -46,13 +46,13 @@ For example, a student with a break between classes could look for a quiet place
 
 ### Estimate occupancy
 
-Two infrared transmitter/receiver pairs at an entrance would detect the order in which their beams are interrupted. Software on a Raspberry Pi would use those sequences to estimate entries and exits and maintain an occupancy estimate from a known initial count.
+Two ultrasonic sensors monitor successive zones at an entrance. The Raspberry Pi uses the order in which the zones become occupied and clear again to estimate entries and exits from a known initial count.
 
 This estimate must be validated against manual observations. Occupancy for an entire area requires coverage of every entrance; the initial field test is limited to one entrance in a controlled setting. Missed crossings or interruptions in sensing would require reconciliation of the count.
 
 ### Measure local conditions
 
-Grove sensors would collect temperature, humidity, sound level, light, UV and air-quality-related readings. Records would include timestamps, units and quality information so the interface can distinguish current, stale and unavailable data. Occupancy and noise would remain separate measurements.
+The environmental station collects temperature, humidity, sound and light readings. Records include timestamps, units and quality information. Occupancy and noise remain separate measurements. UV and gas sensing are optional extensions.
 
 The exact modules and their calibration will determine which claims are possible. The proposed Grove gas sensor provides a qualitative response, not pollutant concentrations or an official Air Quality Index. The UV sensor provides an approximate indicator, not an official UV Index. Noise readings need calibration before being presented as reliable decibel values.
 
@@ -66,7 +66,7 @@ Recommendations would explain their reasons and data limitations. Unknown access
 
 If time permits, an NFC reader and activity selector would allow visitors to register their intended activity voluntarily. Temporary sessions would end through check-out or expiry.
 
-**Estimated visitors and active voluntary check-ins are different quantities.** Check-ins would never be added to the infrared occupancy estimate. An anonymous infrared exit cannot identify which activity session to close, and participation does not represent everyone at the location.
+**Estimated visitors and active voluntary check-ins are different quantities.** Check-ins would never be added to the occupancy estimate. An anonymous exit cannot identify which activity session to close, and participation does not represent everyone at the location.
 
 ## Initial scope
 
@@ -74,12 +74,12 @@ The course minimum viable product (MVP) would demonstrate a complete sensing, an
 
 | Area | Planned course scope |
 | --- | --- |
-| Station | Raspberry Pi 5, suitable Grove interfaces, two infrared pairs and environmental sensors |
+| Station | Raspberry Pi 5, suitable Grove interfaces, two ultrasonic sensors and environmental sensors |
 | Local processing | Python crossing logic, occupancy estimates, timestamped measurements and local storage |
 | Communication | Wi-Fi and an HTTP/REST interface exchanging JSON; periodic browser updates |
 | Storage and monitoring | InfluxDB and a local Grafana dashboard for live and historical station data |
 | Visitor application | Activity, time, distance and access inputs; explained recommendations with visible data freshness |
-| Local feedback | LED bar providing feedback without requiring a phone |
+| Local feedback | Grove 16×2 LCD for local feedback. The display has a standalone diagnostic. |
 | Optional addition | NFC reader, compatible test cards/tags, activity selector and temporary check-in sessions |
 | Validation | Manual counting comparisons, sensor checks and a short, supervised, sheltered field test |
 
@@ -102,11 +102,11 @@ Individual bench and table availability is outside the MVP. The prototype would 
 
 ```mermaid
 flowchart LR
-    IR[Two infrared pairs] --> PI[Raspberry Pi 5 / Python]
+    ULTRASONIC[Two ultrasonic sensors] --> PI[Raspberry Pi 5 / Python]
     ENV[Environmental sensors] --> PI
     NFC[Optional NFC and activity selector] --> PI
     PI --> LOCAL[Local storage]
-    PI --> LED[LED bar]
+    PI --> LCD[Grove 16×2 LCD]
     PI <-->|Wi-Fi / HTTP / JSON| API[HTTP/REST service]
     PLACE[Surveyed place data and optional open data] --> REC[Access filtering and activity ranking]
     API <--> REC
@@ -115,15 +115,15 @@ flowchart LR
     WEB[Visitor web application] <-->|HTTP / JSON| API
 ```
 
-This is a logical design; the final service layout and web framework have not been selected. A local demonstration could operate without Internet access, while external data integrations or remotely hosted services would require connectivity. The station is intended to keep processing crossings and storing records during network interruptions while powered, then synchronize with timestamps and unique record identifiers to avoid duplicate processing.
+This is the logical design. The environmental station and entrance counter run separately, and the LCD has a standalone diagnostic. A local demonstration could operate without Internet access, while external data integrations or remotely hosted services would require connectivity. The station is intended to keep processing crossings and storing records during network interruptions while powered, then synchronize with timestamps and unique record identifiers to avoid duplicate processing.
 
 ## Privacy and responsible deployment
 
-The proposal calls for anonymous infrared counting, sound-level measurements without recording or transmitting audio, and voluntary NFC sessions using temporary identifiers. No camera-based monitoring is planned. The visitor application is intended to work without an account; location filtering would take place on the user's device without storing location, and personal access requirements would not be exposed to other visitors.
+The prototype uses anonymous ultrasonic counting and sound-level measurements without recording or transmitting audio. Optional NFC sessions would use temporary identifiers. No camera-based monitoring is planned. The visitor application is intended to work without an account; location filtering would take place on the user's device without storing location, and personal access requirements would not be exposed to other visitors.
 
 HTTP is proposed for controlled tests on an isolated local network. Deployment beyond that environment would require HTTPS, authenticated administration and device credentials; future MQTT connections would use TLS. These are design requirements to implement and verify, not current security guarantees.
 
-Environmental goals include modular, repairable hardware, measured power consumption, responsible end-of-life handling and placement that avoids disturbing wildlife. LED feedback would be dimmed and switched off at night.
+Environmental goals include modular, repairable hardware, measured power consumption, responsible end-of-life handling and placement that avoids disturbing wildlife.
 
 ## Planned development stages
 
@@ -178,7 +178,7 @@ environment. If the environment lacks `smbus2`, install it there with
 `python -m pip install smbus2`.
 
 ```bash
-python src/naturematch/tools/hardware/test_lcd.py
+PYTHONPATH=src python -m naturematch.tools.hardware.test_lcd --config config/station.yaml
 ```
 
 Look for `NatureMatch` on the top row and `1234567890123456` on the bottom row.
@@ -342,6 +342,9 @@ The assessment endpoint is planned.
 
 The [station runner](src/naturematch/station/main.py) samples the enabled sensors
 at `sampling.environment_s` in [station YAML](config/station.example.yaml).
+The same file defines `ultrasonic` and `lcd` wiring for the separate
+entrance tools and LCD diagnostic when called with `--config`.
+Optional NFC uses a standalone diagnostic.
 The DHT adapter reads the digital temperature/humidity module. The light and
 sound adapters read the Grove Base Hat ADC via I2C. A cycle with all three
 enabled yields four observations: temperature (`C`), humidity (`%`), light and
@@ -408,10 +411,10 @@ for your passage. The settings file is used here as a shell assignment:
 
 ```bash
 . ~/.config/naturematch/station.env
-python src/naturematch/tools/hardware/read_ultrasonic_pair.py \
+PYTHONPATH=src python -m naturematch.tools.hardware.read_ultrasonic_pair --config config/station.yaml \
   --samples 600 --interval 0.1 --station-id NM-01 \
   | tee crossing-pairs.jsonl \
-  | PYTHONPATH=src python -m naturematch.tools.count_people \
+  | PYTHONPATH=src python -m naturematch.tools.count_people --config config/station.yaml \
       --initial-count 0 \
       --a-enter-cm 65 --a-clear-cm 75 \
       --b-enter-cm 80 --b-clear-cm 90 \
@@ -478,17 +481,18 @@ sensor operation, calibrated accuracy or Pi 5 compatibility has been validated h
 ### Paired ultrasonic distance test
 
 The [paired ultrasonic test](src/naturematch/tools/hardware/read_ultrasonic_pair.py)
-reads the same Grove V2.0 modules on **BCM 5 and BCM 18**, combining both results
+reads the same Grove V2.0 modules on the configured pins (**BCM 5 and BCM 18**
+in both shipped configurations), combining both results
 in one JSON line per pair. After checking voltage, socket wiring and driver
 compatibility, run in the same Raspberry Pi environment:
 
 ```bash
-python src/naturematch/tools/hardware/read_ultrasonic_pair.py
+PYTHONPATH=src python -m naturematch.tools.hardware.read_ultrasonic_pair --config config/station.yaml
 ```
 
 Defaults are ten pairs, with two seconds after each pair. `--samples`,
 `--interval` (at least 0.1 seconds) and `--station-id` are supported.
-The script reads BCM 5, waits 0.1 seconds, then reads BCM 18. This is initial
+The script reads the configured A pin, waits 0.1 seconds, then reads the configured B pin. This is initial
 bench-test spacing to limit interference, not validated acoustic isolation.
 Do not run other ultrasonic diagnostics concurrently.
 
@@ -539,9 +543,9 @@ The logger waits 0.1 seconds between pings and another 0.1 seconds between pairs
 Run from the repository root in the same Pi environment as the paired diagnostic.
 
 ~~~bash
-python src/naturematch/tools/hardware/read_ultrasonic_pair.py --samples 600 --interval 0.1 \
+PYTHONPATH=src python -m naturematch.tools.hardware.read_ultrasonic_pair --config config/station.yaml --samples 600 --interval 0.1 \
   | tee crossing-pairs.jsonl \
-  | PYTHONPATH=src python -m naturematch.tools.count_people --initial-count 0 \
+  | PYTHONPATH=src python -m naturematch.tools.count_people --config config/station.yaml --initial-count 0 \
       --a-enter-cm 65 --a-clear-cm 75 --b-enter-cm 80 --b-clear-cm 90
 ~~~
 

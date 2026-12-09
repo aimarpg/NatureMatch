@@ -28,6 +28,7 @@ def _occupied(sensor, previous, enter_cm, clear_cm):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", help="Station YAML for ultrasonic pins (defaults: BCM 5 and 18)")
     parser.add_argument("--initial-count", required=True, type=int, help="Known starting headcount")
     for zone in ("a", "b"):
         parser.add_argument(f"--{zone}-enter-cm", required=True, type=float,
@@ -49,6 +50,15 @@ def main(argv=None):
         parser.error("each zone must satisfy 2 <= enter-cm < clear-cm <= 350")
     if args.max_crossing_ms <= 0 or args.max_sample_gap_ms <= 0:
         parser.error("timing limits must be positive")
+
+    pins = (5, 18)
+    if args.config:
+        from naturematch.common.config import load_ultrasonic_pins
+
+        try:
+            pins = load_ultrasonic_pins(args.config)
+        except ValueError as exc:
+            parser.error(str(exc))
 
     detector = ZoneCrossingDetector(args.max_crossing_ms)
     occupancy = Occupancy(args.initial_count)
@@ -76,8 +86,10 @@ def main(argv=None):
                     raise ValueError("expected records from one station")
                 station_id = current_station
                 outer, inner = record["sensors"]
-                if (outer["pin_bcm"], inner["pin_bcm"]) != (5, 18):
-                    raise ValueError("expected sensors on BCM 5 (A) and BCM 18 (B), in that order")
+                if (outer["pin_bcm"], inner["pin_bcm"]) != pins:
+                    raise ValueError(
+                        f"expected sensors on BCM {pins[0]} (A) and BCM {pins[1]} (B), in that order"
+                    )
 
                 gap = (previous_ms is not None
                        and not 0 < now_ms - previous_ms <= args.max_sample_gap_ms)

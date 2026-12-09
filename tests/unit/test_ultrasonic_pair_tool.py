@@ -5,6 +5,7 @@ import io
 import json
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -44,8 +45,30 @@ class UltrasonicPairToolTests(unittest.TestCase):
             "grove.grove_ultrasonic_ranger": SimpleNamespace(GroveUltrasonicRanger=ranger),
         }), patch("time.sleep", side_effect=lambda delay: events.append(("sleep", delay))), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
-            code = tool.main(["--samples", str(len(values[5])), *extra])
+            code = tool.main(["--samples", str(len(next(iter(values.values())))), *extra])
         return code, [json.loads(line) for line in output.getvalue().splitlines()], events
+
+    def test_reads_pins_from_station_config_in_zone_order(self):
+        with TemporaryDirectory() as directory:
+            config = Path(directory) / "station.yaml"
+            config.write_text("ultrasonic: {a_pin_bcm: 17, b_pin_bcm: 27}\n")
+            code, rows, calls = self.run_tool(
+                {17: [10], 27: [30]}, extra=("--config", str(config))
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(calls, [17, ("sleep", 0.1), 27])
+        self.assertEqual([sensor["pin_bcm"] for sensor in rows[0]["sensors"]], [17, 27])
+
+    def test_rejects_repeated_pins_before_initializing_hardware(self):
+        tool = self.load_tool()
+        with TemporaryDirectory() as directory:
+            config = Path(directory) / "station.yaml"
+            config.write_text("ultrasonic: {a_pin_bcm: 5, b_pin_bcm: 5}\n")
+            with contextlib.redirect_stderr(io.StringIO()) as errors:
+                with self.assertRaises(SystemExit) as result:
+                    tool.main(["--config", str(config)])
+        self.assertEqual(result.exception.code, 2)
+        self.assertIn("must use different pins", errors.getvalue())
 
     def test_combines_both_sensors_and_spaces_every_trigger(self):
         code, rows, events = self.run_tool({5: [10, 20], 18: [30, 40]})
