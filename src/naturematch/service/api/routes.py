@@ -1,9 +1,8 @@
 """HTTP endpoints for station ingestion, reads and service health."""
 
-from collections.abc import Callable
-from typing import Annotated, Protocol, TypeVar
+from typing import Annotated
 
-from fastapi import APIRouter, Body, HTTPException, Path, status
+from fastapi import APIRouter, Body, Depends, Path, Request, status
 
 from naturematch.common.models import (
     CrossingEvent,
@@ -12,11 +11,16 @@ from naturematch.common.models import (
     IngestResponse,
     Observation,
 )
-from naturematch.service.storage.memory import MemoryCrossingEventStore, MemoryObservationStore
+from naturematch.service.storage.records import RecordStore
 
 router = APIRouter()
-observation_store = MemoryObservationStore()
-crossing_store = MemoryCrossingEventStore()
+
+
+def get_storage(request: Request) -> RecordStore:
+    return request.app.state.storage
+
+
+Storage = Annotated[RecordStore, Depends(get_storage)]
 
 StationID = Annotated[
     str, Path(description="Station identifier used in submitted records.", examples=["demo-01"])
@@ -40,34 +44,9 @@ ID_CONFLICT = {
 }
 
 
-class _RecordWithId(Protocol):
-    id: str
-
-
-Record = TypeVar("Record", bound=_RecordWithId)
-
-
-def _validate_ids(
-    records: list[Record],
-    get_by_id: Callable[[str], Record | None],
-    record_name: str,
-) -> None:
-    records_in_request: dict[str, Record] = {}
-    for record in records:
-        request_existing = records_in_request.get(record.id)
-        if request_existing is not None and request_existing != record:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"{record_name} id is reused with different content: {record.id}",
-            )
-        records_in_request[record.id] = record
-
-        existing = get_by_id(record.id)
-        if existing is not None and existing != record:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"{record_name} id already exists with different content: {record.id}",
-            )
+STORAGE_UNAVAILABLE = {
+    "description": "Storage is temporarily unavailable. Retry with the same IDs.",
+}
 
 
 @router.post(
@@ -76,7 +55,7 @@ def _validate_ids(
     summary="Submit observations",
     status_code=status.HTTP_202_ACCEPTED,
     response_description="Counts of newly accepted and duplicate observations.",
-    responses={409: ID_CONFLICT},
+    responses={409: ID_CONFLICT, 503: STORAGE_UNAVAILABLE},
 )
 def ingest_observations(
     observations: Annotated[
@@ -106,11 +85,13 @@ def ingest_observations(
             },
         ),
     ],
+    storage: Storage,
 ) -> IngestResponse:
     """Send observations as a JSON array. Use the same ID and timestamp when retrying."""
-    _validate_ids(observations, observation_store.get_by_id, "observation")
-    result = observation_store.ingest(observations)
-    return IngestResponse(accepted=result.accepted, duplicates=result.duplicates)
+    result = storage.save([], observations)
+    return IngestResponse(
+        accepted=result.accepted_observations, duplicates=result.duplicate_observations
+    )
 
 
 @router.post(
@@ -119,7 +100,7 @@ def ingest_observations(
     summary="Submit a station batch",
     status_code=status.HTTP_202_ACCEPTED,
     response_description="Accepted and duplicate counts for crossings and observations.",
-    responses={409: ID_CONFLICT},
+    responses={409: ID_CONFLICT, 503: STORAGE_UNAVAILABLE},
 )
 def ingest_batch(
     batch: Annotated[
@@ -152,21 +133,12 @@ def ingest_batch(
             },
         ),
     ],
+    storage: Storage,
 ) -> IngestionReceipt:
     """Send confirmed crossings and observations together. Both record types are optional
     individually, but the batch must contain at least one record and use one station ID.
     """
-    _validate_ids(batch.events, crossing_store.get_by_id, "crossing event")
-    _validate_ids(batch.observations, observation_store.get_by_id, "observation")
-
-    events = crossing_store.ingest(batch.events)
-    observations = observation_store.ingest(batch.observations)
-    return IngestionReceipt(
-        accepted_events=events.accepted,
-        duplicate_events=events.duplicates,
-        accepted_observations=observations.accepted,
-        duplicate_observations=observations.duplicates,
-    )
+    return storage.save(batch.events, batch.observations)
 
 
 @router.get(
@@ -174,13 +146,14 @@ def ingest_batch(
     tags=["Stations"],
     summary="Get latest observations",
     response_description="One observation per reported metric, or an empty array.",
+    responses={503: STORAGE_UNAVAILABLE},
 )
-def latest(station_id: StationID) -> list[Observation]:
+def latest(station_id: StationID, storage: Storage) -> list[Observation]:
     """Return the newest received observation for each metric by observation timestamp.
 
     Use its timestamp and quality to judge freshness. Missing readings can have a null value.
     """
-    return observation_store.get_latest(station_id)
+    return storage.get_latest(station_id)
 
 
 @router.get(
@@ -188,10 +161,11 @@ def latest(station_id: StationID) -> list[Observation]:
     tags=["Stations"],
     summary="List entrance crossings",
     response_description="Crossings in timestamp order, or an empty array.",
+    responses={503: STORAGE_UNAVAILABLE},
 )
-def get_crossings(station_id: StationID) -> list[CrossingEvent]:
-    """Return the confirmed crossings this process has received for the station."""
-    return crossing_store.get_for_station(station_id)
+def get_crossings(station_id: StationID, storage: Storage) -> list[CrossingEvent]:
+    """Return the station's stored confirmed crossings."""
+    return storage.get_crossings(station_id)
 
 
 @router.get(

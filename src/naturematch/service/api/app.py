@@ -1,15 +1,50 @@
+import logging
+import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.openapi.docs import get_swagger_ui_html
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+
+from naturematch.service.storage.influx import InfluxRecordStore
+from naturematch.service.storage.memory import MemoryRecordStore
+from naturematch.service.storage.records import InvalidRecord, RecordConflict, StoreUnavailable
 
 from .routes import router
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    url = os.getenv("NM_INFLUX_URL")
+    if not url:
+        app.state.storage = MemoryRecordStore()
+        yield
+        return
+
+    token = os.getenv("NM_INFLUX_TOKEN")
+    if not token:
+        raise RuntimeError("NM_INFLUX_TOKEN is required when NM_INFLUX_URL is set.")
+    storage = InfluxRecordStore(
+        url=url,
+        org=os.getenv("NM_INFLUX_ORG", "naturematch"),
+        bucket=os.getenv("NM_INFLUX_BUCKET", "observations"),
+        token=token,
+    )
+    app.state.storage = storage
+    try:
+        yield
+    finally:
+        storage.close()
+
 
 app = FastAPI(
     title="NatureMatch API",
     version="0.1.0",
     docs_url=None,
+    lifespan=lifespan,
     description="""Submit sensor observations and entrance crossings from NatureMatch stations.
 
 ### Try the API
@@ -18,9 +53,9 @@ app = FastAPI(
 2. Open **Get latest observations** and query station `demo-01`.
 3. Use **Submit a station batch** to try sending a crossing and an occupancy snapshot together.
 
-Station records are stored in memory and cleared when the API restarts. Entrance crossings
-and occupancy estimates are separate from voluntary check-ins. Assessment recommendations
-are planned.
+With InfluxDB configured, a successful receipt means the records were stored. Local runs
+without InfluxDB use an in-memory store. Entrance crossings and occupancy estimates are
+separate from voluntary check-ins. Assessment recommendations are planned.
 """,
     openapi_tags=[
         {"name": "Ingestion", "description": "Submit station records and inspect retry receipts."},
@@ -29,6 +64,27 @@ are planned.
     ],
 )
 app.include_router(router)
+
+
+@app.exception_handler(RecordConflict)
+async def record_conflict(request: Request, exc: RecordConflict) -> JSONResponse:
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
+@app.exception_handler(InvalidRecord)
+async def invalid_record(request: Request, exc: InvalidRecord) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+
+@app.exception_handler(StoreUnavailable)
+async def store_unavailable(request: Request, exc: StoreUnavailable) -> JSONResponse:
+    cause = exc.__cause__
+    logger.warning(
+        "InfluxDB operation failed: %s (status %s)",
+        type(cause).__name__,
+        getattr(cause, "status", None),
+    )
+    return JSONResponse(status_code=503, content={"detail": "InfluxDB is unavailable."})
 
 
 @app.get("/", include_in_schema=False)

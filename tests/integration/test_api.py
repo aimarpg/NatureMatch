@@ -3,26 +3,21 @@ from fastapi.testclient import TestClient
 
 from naturematch.common.models import CrossingEvent, IngestionBatch, Observation, Quality
 from naturematch.service.api.app import app
-from naturematch.service.api.routes import crossing_store, observation_store
 from naturematch.station.spool import SQLiteOutbox
 
-c = TestClient(app)
+
+@pytest.fixture
+def c(monkeypatch):
+    monkeypatch.delenv("NM_INFLUX_URL", raising=False)
+    with TestClient(app) as client:
+        yield client
 
 
-@pytest.fixture(autouse=True)
-def clear_observation_store():
-    observation_store.clear()
-    crossing_store.clear()
-    yield
-    observation_store.clear()
-    crossing_store.clear()
-
-
-def test_health():
+def test_health(c):
     assert c.get("/health").json() == {"status": "ok"}
 
 
-def test_swagger_is_the_api_landing_page():
+def test_swagger_is_the_api_landing_page(c):
     response = c.get("/", follow_redirects=False)
     assert response.status_code == 200
     assert "SwaggerUIBundle" in response.text
@@ -31,7 +26,7 @@ def test_swagger_is_the_api_landing_page():
     assert c.get("/docs/theme.css").headers["content-type"].startswith("text/css")
 
 
-def test_openapi_documents_the_supported_routes():
+def test_openapi_documents_the_supported_routes(c):
     paths = c.get("/openapi.json").json()["paths"]
     assert set(paths) == {
         "/health",
@@ -50,7 +45,7 @@ def test_openapi_documents_the_supported_routes():
         assert {"202", "409", "422"} <= operation["responses"].keys()
 
 
-def test_ingest_observations_deduplicates_and_preserves_latest_timestamp():
+def test_ingest_observations_deduplicates_and_preserves_latest_timestamp(c):
     station_id = "api-ingest-test"
     payload = [
         {
@@ -100,7 +95,7 @@ def test_ingest_observations_deduplicates_and_preserves_latest_timestamp():
     assert latest_value == 21.5
 
 
-def test_ingest_rejects_reuse_of_record_id_with_different_content():
+def test_ingest_rejects_reuse_of_record_id_with_different_content(c):
     payload = {
         "id": "conflicting-record",
         "station_id": "api-conflict-test",
@@ -117,7 +112,7 @@ def test_ingest_rejects_reuse_of_record_id_with_different_content():
     assert response.status_code == 409
 
 
-def test_ingestion_batch_stores_crossing_events_and_occupancy_separately():
+def test_ingestion_batch_stores_crossing_events_and_occupancy_separately(c):
     batch = {
         "events": [
             {
@@ -163,7 +158,7 @@ def test_ingestion_batch_stores_crossing_events_and_occupancy_separately():
     }
 
 
-def test_batch_conflict_does_not_partially_store_new_records():
+def test_batch_conflict_does_not_partially_store_new_records(c):
     existing = {
         "events": [],
         "observations": [
@@ -198,7 +193,7 @@ def test_batch_conflict_does_not_partially_store_new_records():
     assert c.get("/stations/counter-b/latest").json()[0]["value"] == 2
 
 
-def test_batch_requires_records_to_belong_to_one_station():
+def test_batch_requires_records_to_belong_to_one_station(c):
     response = c.post(
         "/batches",
         json={
@@ -224,7 +219,7 @@ def test_batch_requires_records_to_belong_to_one_station():
     assert response.status_code == 422
 
 
-def test_batch_rejects_empty_station_id():
+def test_batch_rejects_empty_station_id(c):
     response = c.post(
         "/batches",
         json={
@@ -244,7 +239,7 @@ def test_batch_rejects_empty_station_id():
     assert response.status_code == 422
 
 
-def test_sqlite_outbox_delivers_crossing_and_occupancy_to_api(tmp_path):
+def test_sqlite_outbox_delivers_crossing_and_occupancy_to_api(c, tmp_path):
     outbox = SQLiteOutbox(tmp_path / "outbox.sqlite3")
     outbox.enqueue(
         IngestionBatch(
@@ -276,7 +271,7 @@ def test_sqlite_outbox_delivers_crossing_and_occupancy_to_api(tmp_path):
     assert outbox.pending() == []
 
 
-def test_crossing_event_id_conflict_is_rejected():
+def test_crossing_event_id_conflict_is_rejected(c):
     initial = {
         "events": [
             {

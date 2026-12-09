@@ -4,7 +4,7 @@ IoT station (Raspberry Pi 5) + API + activity assessment + Grafana. See `docs/`.
 ## Layout
 - `src/naturematch/station`    sensors, entrance counting and local feedback (Pi scaffold)
 - `src/naturematch/common`     shared data model (Observation, Quality, units)
-- `src/naturematch/service`    HTTP/JSON API scaffold + InfluxDB adapter placeholder
+- `src/naturematch/service`    HTTP/JSON API with InfluxDB storage
 - `src/naturematch/assessment` access filter + activity profiles (pure logic)
 - `src/naturematch/web`        static web UI
 - `deploy/`                    systemd units and Docker Compose for the API and InfluxDB
@@ -24,11 +24,12 @@ Follow the [Sprint 1 task guide](docs/scrum/sprint-1.md) for the setup tasks, se
 
 NatureMatch is a proposed Internet of Things system to help people choose nearby green spaces that suit their intended activity, available time, preferences and access needs. Connected monitoring stations would measure visitor movements and environmental conditions, while a web application would turn those measurements into explained recommendations for studying, running, relaxing or meeting others outdoors.
 
-**Project status: proposal plus an initial software scaffold.** Shared DHT11/DHT22,
-light and sound observation adapters and in-memory API ingestion have software-only
-tests with mocked drivers. Physical sensor operation, calibration, the continuous
-station runner, durable storage and the complete system remain unvalidated or
-unimplemented. This README summarizes the [project proposal](Documents/IoTChallenge.pdf).
+**Project status: software prototype.** Shared DHT11/DHT22, light and sound
+observation adapters have software tests with mocked drivers. The API can
+persist observations and crossings to InfluxDB. Physical sensor operation,
+calibration, the continuous station runner and the complete live Pi-to-database
+pipeline remain unvalidated or unimplemented. This README summarizes the
+[project proposal](Documents/IoTChallenge.pdf).
 
 ## Purpose and intended users
 
@@ -348,9 +349,10 @@ reused value or zero.
 `collect_observations()` combines sensor batches, and `acquire_and_post()` sends
 them as a JSON array to `POST /observations`. The API returns counts of
 newly accepted and duplicate IDs. Reusing an ID with different content returns
-HTTP 409. `GET /stations/{station_id}/latest` returns the newest timestamp
-for each metric. The current API keeps received records in process memory only;
-InfluxDB persistence is not implemented.
+HTTP 409. `GET /stations/{station_id}/latest` returns the newest observation
+for each metric. In [Docker Compose](docs/installation.md), new records are
+written to InfluxDB before the API sends a successful receipt.
+Direct runs without `NM_INFLUX_URL` use in-memory storage for development.
 
 The entrance counter can submit confirmed crossings and occupancy snapshots
 together to `POST /batches`. A crossing event has its own ID,
@@ -362,9 +364,10 @@ counter does not send every ultrasonic sample to the API.
 When `count_people.py` is given `--api-url`, it records batches in a local SQLite
 outbox and sends them on a background thread, retrying after connection failures
 without blocking crossing detection. The default outbox is
-`data/station-outbox.sqlite3`; it can be changed with `--outbox`. This protects
-queued records while the station is running, but the API's accepted data is
-still in memory and will be lost if the API process restarts.
+`data/station-outbox.sqlite3`; it can be changed with `--outbox`. If
+InfluxDB is unavailable, the configured API returns HTTP 503 and the
+outbox keeps the batch for retry. The environmental acquisition helper
+still sends directly to `/observations`.
 
 The sensor adapters and API contract have software tests with mocked drivers.
 The user reports individual DHT, noise and ultrasonic checks working on their Pi;
@@ -490,8 +493,8 @@ the paired ultrasonic diagnostic and adds the detected zone, crossing direction,
 and estimated occupancy to each record. The crossing logic lives in
 [the station counter package](src/naturematch/station/counter/). It runs locally
 with Python 3.11 or newer. Live acquisition also needs the working Grove setup
-described above. The continuous station runner and offline spool remain scaffolded. The sensor
-adapters can collect a batch and post it to the API as described below.
+described above. The counter can use the SQLite outbox with `--api-url`.
+The continuous station runner remains scaffolded.
 
 From the repository root, test with simulated sensor readings. This command
 needs no third-party packages or Pi.
