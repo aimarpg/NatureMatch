@@ -8,7 +8,7 @@
     <!-- Recommendations screen (web index.html) -->
     <string name="demo_badge">Simulated demo data</string>
     <string name="home_title">Find your green space</string>
-    <string name="home_intro">Ranked from the latest station readings. No account needed. Your choices stay on this screen and are not stored.</string>
+    <string name="home_intro">Ranked from the latest station readings. Your choices stay on this screen and are not stored.</string>
     <string name="needs_title">Must-haves · checked before ranking</string>
     <string name="need_step_free">Step-free route</string>
     <string name="need_tables">Tables recorded</string>
@@ -118,7 +118,7 @@
     <string name="nfc_off_detail">The entrance reader needs your phone\'s NFC turned on.</string>
     <string name="open_nfc_settings">Open NFC settings</string>
 
-    <string name="privacy">Taking part is voluntary. The app has no internet access and does not store your name or your phone\'s identifier. It only sends the reader your activity and a random code for this visit, which is deleted when you leave or when it expires. Your check-in is not added to the people count.</string>
+    <string name="privacy">Taking part is voluntary. The app has no internet access. Your account stays on this phone and is never sent to the reader, and the app does not use your phone\'s identifier. It only sends the reader your activity and a random code for this visit, which is deleted when you leave or when it expires. Your check-in is not added to the people count.</string>
 
     <!-- Labels and titles match NM.ACTIVITIES in src/naturematch/web/static/common.js. -->
     <string name="act_quiet_studying">Quiet study</string>
@@ -133,4 +133,30 @@
     <string name="title_picnicking">a picnic</string>
     <string name="title_relaxing">relaxing</string>
     <string name="title_family_play">family play</string>
+
+    <!-- Accounts (prototype, see docs/accounts.md). Same wording as login.html / auth.js. -->
+    <string name="accounts_badge">Prototype accounts</string>
+    <string name="log_in">Log in</string>
+    <string name="sign_up">Sign up</string>
+    <string name="welcome_back">Welcome back</string>
+    <string name="login_subtitle">Log in to find your green space.</string>
+    <string name="create_account_title">Create your account</string>
+    <string name="signup_subtitle">You need an account to see recommendations. It takes a minute.</string>
+    <string name="field_name">Name</string>
+    <string name="field_email">Email</string>
+    <string name="field_password">Password</string>
+    <string name="field_confirm">Repeat password</string>
+    <string name="password_hint">At least 8 characters.</string>
+    <string name="create_account">Create account</string>
+    <string name="creating_account">Creating account…</string>
+    <string name="checking">Checking…</string>
+    <string name="new_here">New to NatureMatch?</string>
+    <string name="create_an_account">Create an account</string>
+    <string name="have_account">Already have an account?</string>
+    <string name="login_failed">Something went wrong on this phone (%1$s). Try again.</string>
+    <string name="accounts_notice">Prototype: your account is stored only on this phone, with the password hashed. There is no server yet, so it works on this device only and is not real security.</string>
+    <string name="about_account_title">About your account</string>
+    <string name="about_account">We ask for your name, email and a password. They stay on this phone and are not sent anywhere.\nYour account is not linked to the people count or to check-ins at the entrance.\nTo delete your account, clear this app\'s storage in the phone settings.</string>
+    <string name="hello_name">Hi, %1$s</string>
+    <string name="log_out">Log out</string>
 </resources>

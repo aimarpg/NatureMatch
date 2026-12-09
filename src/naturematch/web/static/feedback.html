@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NatureMatch · How did we do?</title>
   <link rel="stylesheet" href="style.css">
+  <!-- Accounts are required: sends visitors without a session to login.html (prototype, docs/accounts.md). -->
+  <script src="auth.js" data-require-login></script>
 </head>
 <body>
   <main class="page">
@@ -18,6 +20,7 @@
       <span id="code-badge" class="badge badge-accent" hidden></span>
       <span id="mode-badge" class="badge badge-warn" hidden>Demo · nothing is sent</span>
     </header>
+    <div id="account" class="account" hidden></div>
 
     <form id="fb" class="stack" novalidate>
       <section class="intro">

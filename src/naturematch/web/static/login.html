@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NatureMatch · Log in</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V11"/><path d="M12 11c0-4 3-7 8-7 0 5-3 8-8 7z"/><path d="M12 14c0-3-2.5-5.5-7-5.5 0 4 2.5 6.5 7 5.5z"/></svg>
+        </span>
+        <span class="brand-name">NatureMatch</span>
+      </div>
+      <span class="badge badge-warn">Prototype accounts</span>
+    </header>
+
+    <section class="intro">
+      <h1 id="title">Welcome back</h1>
+      <p id="subtitle" class="muted">Log in to find your green space.</p>
+    </section>
+
+    <div class="tabs" role="tablist" aria-label="Account">
+      <button type="button" class="pill" role="tab" id="tab-login" data-mode="login" aria-selected="true" aria-controls="auth-form">Log in</button>
+      <button type="button" class="pill" role="tab" id="tab-signup" data-mode="signup" aria-selected="false" aria-controls="auth-form">Sign up</button>
+    </div>
+
+    <form id="auth-form" class="panel" role="tabpanel" aria-labelledby="tab-login" novalidate>
+      <div class="field" id="field-name" hidden>
+        <label for="name">Name</label>
+        <input class="input" id="name" name="name" type="text" autocomplete="name" maxlength="60" aria-describedby="err-name">
+        <span class="field-error" id="err-name"></span>
+      </div>
+
+      <div class="field">
+        <label for="email">Email</label>
+        <input class="input" id="email" name="email" type="email" autocomplete="email" inputmode="email" aria-describedby="err-email">
+        <span class="field-error" id="err-email"></span>
+      </div>
+
+      <div class="field">
+        <label for="password">Password</label>
+        <input class="input" id="password" name="password" type="password" autocomplete="current-password" aria-describedby="hint-password err-password">
+        <span class="field-hint" id="hint-password" hidden>At least 8 characters.</span>
+        <span class="field-error" id="err-password"></span>
+      </div>
+
+      <div class="field" id="field-confirm" hidden>
+        <label for="confirm">Repeat password</label>
+        <input class="input" id="confirm" name="confirm" type="password" autocomplete="new-password" aria-describedby="err-confirm">
+        <span class="field-error" id="err-confirm"></span>
+      </div>
+
+      <div id="form-error" class="status error" role="alert" hidden></div>
+
+      <button type="submit" class="primary" id="submit">Log in</button>
+    </form>
+
+    <p class="fine muted switch-line">
+      <span id="switch-text">New to NatureMatch?</span>
+      <button type="button" class="link-btn" id="switch-mode">Create an account</button>
+    </p>
+
+    <div class="notice">
+      Prototype: your account is stored only in this browser, with the password hashed. There is no server yet, so it works on this device only and is not real security.
+    </div>
+
+    <footer class="about fine muted">
+      <strong>About your account</strong>
+      <span>We ask for your name, email and a password. They stay in this browser and are not sent anywhere.</span>
+      <span>Your account is not linked to the people count or to check-ins at the entrance.</span>
+      <span>To delete your account, clear this site's data in your browser settings.</span>
+    </footer>
+  </main>
+  <script src="auth.js"></script>
+  <script src="common.js"></script>
+  <script src="login.js"></script>
+</body>
+</html>

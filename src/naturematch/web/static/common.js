@@ -3,7 +3,8 @@
 (function () {
   "use strict";
 
-  const NM = (window.NM = {});
+  // auth.js may already have created NM (it loads in <head> on protected pages).
+  const NM = (window.NM = window.NM || {});
 
   // Keep in sync with config/activity_profiles.yaml (checked by tests/integration/test_web.py).
   NM.ACTIVITIES = {

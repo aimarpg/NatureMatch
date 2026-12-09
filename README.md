@@ -13,6 +13,10 @@ IoT station (Raspberry Pi 5) + API + activity assessment + Grafana. See `docs/`.
 
 `index.html` ranks places for six activities (`config/activity_profiles.yaml`) after checking must-haves (step-free route, tables, benches). `feedback.html?place=<id>` was written for a printed entrance code, which the team dropped on 3 December 2026; its future needs a decision. The pages are written, but the API endpoints they call (`GET /api/v1/assessments`, `POST /api/v1/feedback`) are not implemented yet; see the [proposed contract](docs/api/README.md). Until then, the pages show an error state. Add `?demo=1` to see them with clearly labelled simulated data. The UI has not been tested in a browser or against InfluxDB data.
 
+## Visitor accounts (status 9 December 2026)
+
+Visitors now sign up (name, email, password) and log in before they see recommendations, on the web (`login.html`) and in the Android app (`LoginActivity`). This changes the proposal's account-free flow and needs team confirmation. It is a **local prototype**: accounts stay in the browser or on the phone where they were made, with the password hashed. There is no server, so it is not real security. Tested in Chrome and the app on an Android emulator only. See [accounts](docs/accounts.md).
+
 ## Voluntary check-in (status 3 December 2026)
 
 Visitors can register entry and exit with their activity using the NatureMatch Android app (`android/`). They tap the phone on an M5Stack RFID 2 reader at the entrance. The reader code is in `src/naturematch/station/checkin/` (`python -m naturematch.station.checkin --simulate` runs without hardware). It is written but not tested with a real phone or reader, and the app has not been compiled yet. It works on Android only, and check-ins are kept separate from the people count. See [check-in](docs/checkin.md).
@@ -119,7 +123,7 @@ This is a logical design; the final service layout and web framework have not be
 
 ## Privacy and responsible deployment
 
-The proposal calls for anonymous infrared counting, sound-level measurements without recording or transmitting audio, and voluntary NFC sessions using temporary identifiers. No camera-based monitoring is planned. The visitor application is intended to work without an account; location filtering would take place on the user's device without storing location, and personal access requirements would not be exposed to other visitors.
+The proposal calls for anonymous infrared counting, sound-level measurements without recording or transmitting audio, and voluntary NFC sessions using temporary identifiers. No camera-based monitoring is planned. The visitor application was intended to work without an account (since 9 December 2026 the prototype asks for a local account; see [accounts](docs/accounts.md)); location filtering would take place on the user's device without storing location, and personal access requirements would not be exposed to other visitors.
 
 HTTP is proposed for controlled tests on an isolated local network. Deployment beyond that environment would require HTTPS, authenticated administration and device credentials; future MQTT connections would use TLS. These are design requirements to implement and verify, not current security guarantees.
 

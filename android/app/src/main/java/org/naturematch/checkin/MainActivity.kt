@@ -66,6 +66,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (AccountStore(this).current() == null) {   // accounts are required (docs/accounts.md)
+            LoginActivity.start(this)
+            finish()
+            return
+        }
         setContentView(R.layout.activity_main)
         store = CheckinStore(this)
         nfc = NfcAdapter.getDefaultAdapter(this)

@@ -125,7 +125,10 @@ Known risks:
 - Kotlin, minSdk 24, no internet permission.
 - `CheckinApduService` answers the reader.
 - `CheckinStore` keeps the active session and the prepared action.
-- `HomeActivity` is the start screen: the same recommendations page as the web (activity pills,
+- `LoginActivity` is the launcher: visitors sign up or log in first, with prototype accounts
+  stored only on the phone ([accounts](accounts.md)). Home and check-in send visitors without
+  a session back to it. The account is not linked to check-ins.
+- `HomeActivity` is the main screen after login: the same recommendations page as the web (activity pills,
   must-have switches, top pick, place cards with people, noise, light and temperature readings,
   reasons, unknown and excluded places, data notes). It shows **simulated demo data only**: the
   web's `src/naturematch/web/static/demo/demo-data.json`, bundled unchanged as an asset by
@@ -141,6 +144,6 @@ To build:
 1. Open the `android/` folder in Android Studio and let it sync Gradle. Only
    `gradle-wrapper.properties` is included; Android Studio can create the wrapper.
 2. Run on a physical phone with NFC. Emulators cannot do NFC card emulation.
-3. Unit tests: `ProtocolTest`.
+3. Unit tests: `ProtocolTest`, `RecommendationsTest`, `AccountsTest`.
 
 The application id `org.naturematch.checkin` is a placeholder. Change it before publishing.

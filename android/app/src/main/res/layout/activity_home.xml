@@ -53,6 +53,34 @@
                 android:textColor="@color/warn_ink" />
         </LinearLayout>
 
+        <!-- .account (prototype accounts, see docs/accounts.md) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/account_name"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="@color/ink_2"
+                android:textSize="14sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/log_out"
+                style="@style/Widget.NatureMatch.Button.Light.Small"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:text="@string/log_out" />
+        </LinearLayout>
+
         <!-- .intro -->
         <TextView
             android:layout_width="match_parent"

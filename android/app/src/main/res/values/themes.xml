@@ -128,4 +128,38 @@
         <item name="trackTint">@color/switch_track</item>
         <item name="trackDecorationTint">@android:color/transparent</item>
     </style>
+
+    <!-- Web .field label -->
+    <style name="TextAppearance.NatureMatch.FieldLabel" parent="">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/ink</item>
+    </style>
+
+    <!-- Web .input: white, 14dp corners, label above (no floating hint) -->
+    <style name="Widget.NatureMatch.TextField" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="hintEnabled">false</item>
+        <item name="boxBackgroundColor">@color/surface</item>
+        <item name="boxStrokeColor">@color/field_stroke</item>
+        <item name="boxStrokeWidth">1dp</item>
+        <item name="boxStrokeWidthFocused">2dp</item>
+        <item name="boxStrokeErrorColor">@color/bad_ink</item>
+        <item name="errorTextColor">@color/bad_ink</item>
+        <item name="errorIconDrawable">@null</item>
+        <item name="endIconTint">@color/muted</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.NatureMatch.Field</item>
+    </style>
+
+    <style name="ShapeAppearance.NatureMatch.Field" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">14dp</item>
+    </style>
+
+    <!-- Small light button for "Log out" (web .btn-light.btn-small) -->
+    <style name="Widget.NatureMatch.Button.Light.Small">
+        <item name="android:textSize">13sp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+    </style>
 </resources>

@@ -24,7 +24,7 @@ import kotlin.math.roundToInt
  *
  * Shows SIMULATED demo data only (the web's demo-data.json, bundled). The app has no internet
  * permission, so it does not read the API or InfluxDB yet. Choices are kept only while the
- * screen is open; nothing is saved or sent.
+ * screen is open; nothing is saved or sent. Needs a logged-in visitor (LoginActivity).
  */
 class HomeActivity : AppCompatActivity() {
 
@@ -64,7 +64,21 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Accounts are required (prototype, docs/accounts.md): no session, back to log in.
+        val accounts = AccountStore(this)
+        val session = accounts.current()
+        if (session == null) {
+            LoginActivity.start(this)
+            finish()
+            return
+        }
         setContentView(R.layout.activity_home)
+        findViewById<TextView>(R.id.account_name).text = getString(R.string.hello_name, session.name)
+        findViewById<View>(R.id.log_out).setOnClickListener {
+            accounts.logout()
+            LoginActivity.start(this)
+            finish()
+        }
 
         savedInstanceState?.let { state ->
             activity = state.getString(K_ACTIVITY, activity)
@@ -116,7 +130,7 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (places.isNotEmpty()) ticker.post(tick)
+        if (!isFinishing && places.isNotEmpty()) ticker.post(tick)
     }
 
     override fun onPause() {

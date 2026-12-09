@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NatureMatch · Find your green space</title>
   <link rel="stylesheet" href="style.css">
+  <!-- Accounts are required: sends visitors without a session to login.html (prototype, docs/accounts.md). -->
+  <script src="auth.js" data-require-login></script>
 </head>
 <body>
   <main class="page">
@@ -17,10 +19,11 @@
       </div>
       <span id="mode-badge" class="badge badge-warn" hidden>Simulated demo data</span>
     </header>
+    <div id="account" class="account" hidden></div>
 
     <section class="intro">
       <h1>Find your green space</h1>
-      <p class="muted">Ranked from the latest station readings. No account needed. Your choices stay on this page and are not stored.</p>
+      <p class="muted">Ranked from the latest station readings. Your choices stay on this page and are not stored.</p>
     </section>
 
     <section class="group" aria-labelledby="act-h">
