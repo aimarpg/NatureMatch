@@ -19,6 +19,8 @@ class StoreUnavailable(Exception):
 
 
 class RecordStore(Protocol):
+    def check(self) -> None: ...
+
     def save(
         self, events: list[CrossingEvent], observations: list[Observation]
     ) -> IngestionReceipt: ...

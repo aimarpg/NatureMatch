@@ -8,7 +8,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from naturematch.service.api.app import app
-from naturematch.service.api.routes import crossing_store, observation_store
 
 pytestmark = pytest.mark.skipif(
     not os.getenv("NM_TEST_INFLUX_URL"), reason="requires an isolated InfluxDB 2.x test bucket"
@@ -52,9 +51,6 @@ def test_readings_and_crossings_survive_api_restart(influx_environment):
         assert receipt.status_code == 202, receipt.text
         assert receipt.json()["accepted_observations"] == 2
 
-    observation_store.clear()
-    crossing_store.clear()
-
     with TestClient(app) as client:
         duplicate = client.post("/batches", json=batch)
         assert duplicate.json() == {
@@ -96,4 +92,4 @@ def test_database_auth_failure_returns_service_unavailable(influx_environment, m
             "quality": "simulated",
         }])
         assert response.status_code == 503
-        assert response.json() == {"detail": "InfluxDB storage is unavailable"}
+        assert response.json() == {"detail": "InfluxDB is unavailable."}

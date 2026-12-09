@@ -98,14 +98,14 @@ if needed.
 ```flux
 from(bucket: "observations")
   |> range(start: -1h)
-  |> filter(fn: (r) => r._measurement == "station_observation")
+  |> filter(fn: (r) => r._measurement == "nm_observation")
   |> filter(fn: (r) => r.station_id == "demo-pi" and r.metric == "temperature")
   |> filter(fn: (r) => r._field == "value")
 ```
 
 Each observation has its original measurement time. Crossings use the
-separate `station_crossing` measurement. Missing observations retain their
-record and quality with no numeric field. Record IDs are point tags, which
+separate `nm_crossing` measurement. Missing observations retain their
+record and quality with no numeric field. The point tags include a hash of the record ID, which
 preserves distinct readings at the same timestamp and allows retry checks
 while the records are retained. This schema and the single API process are
 sized for the course prototype. Data accepted by the former in-memory API

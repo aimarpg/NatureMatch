@@ -109,7 +109,7 @@ def test_influx_failure_keeps_station_batch_queued(monkeypatch, tmp_path, batch)
             outbox.flush("http://testserver", client=client)
         assert error.value.response.status_code == 503
         assert len(outbox.pending()) == 1
-        assert client.get("/health").json() == {"status": "ok"}
+        assert client.get("/health").status_code == 503
 
 
 def test_influx_retry_completes_partial_write(influx_backend, monkeypatch, tmp_path, batch):

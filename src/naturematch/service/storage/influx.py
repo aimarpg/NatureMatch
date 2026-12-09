@@ -78,6 +78,16 @@ class InfluxRecordStore:
         self._writer.close()
         self._client.close()
 
+    def check(self) -> None:
+        try:
+            self._reader.query(
+                'from(bucket: bucketName) |> range(start: -1m) '
+                '|> filter(fn: (r) => r._field == "record") |> limit(n: 1)',
+                params={"bucketName": self._bucket},
+            )
+        except DATABASE_ERRORS as exc:
+            raise StoreUnavailable from exc
+
     def save(
         self, events: list[CrossingEvent], observations: list[Observation]
     ) -> IngestionReceipt:

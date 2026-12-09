@@ -13,6 +13,9 @@ class MemoryRecordStore:
         self._latest: dict[tuple[str, str], Observation] = {}
         self._lock = Lock()
 
+    def check(self) -> None:
+        """In-process storage is ready once the store has been created."""
+
     def save(
         self, events: list[CrossingEvent], observations: list[Observation]
     ) -> IngestionReceipt:
