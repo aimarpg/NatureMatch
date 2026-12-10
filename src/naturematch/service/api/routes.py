@@ -1,9 +1,11 @@
 """HTTP endpoints for station ingestion, reads and service health."""
 
+from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, Path, Request, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Path, Query, Request, status
 
+from naturematch.assessment.scoring import Recommendation, assess, rank
 from naturematch.common.models import (
     CheckinEvent,
     CrossingEvent,
@@ -251,3 +253,36 @@ def health(storage: Storage) -> dict[str, str]:
     """Check API readiness and access to the configured storage."""
     storage.check()
     return {"status": "ok"}
+
+
+@router.get(
+    "/recommendations",
+    tags=["Recommendations"],
+    summary="Recommend a place for an activity",
+    responses={503: STORAGE_UNAVAILABLE},
+)
+def get_recommendations(
+    request: Request,
+    storage: Storage,
+    activity: Annotated[str, Query(examples=["quiet_studying", "socialising"])],
+    demo: Annotated[
+        bool, Query(description="Use only simulated readings from demo stations.")
+    ] = False,
+) -> Recommendation:
+    """Return assessments in score order and the best place that meets the activity threshold."""
+    config = request.app.state.recommendations
+    profile = config.profiles.get(activity)
+    if profile is None:
+        supported = ", ".join(sorted(config.profiles))
+        raise HTTPException(status_code=422, detail=f"Unknown activity. Supported: {supported}.")
+
+    places = [place for place in config.places if place.demo == demo]
+    readings = {
+        station_id: storage.get_latest(station_id)
+        for station_id in dict.fromkeys(place.station_id for place in places)
+    }
+    now = datetime.now(UTC)
+    assessments = [
+        assess(place, profile, activity, readings[place.station_id], now) for place in places
+    ]
+    return rank(activity, demo, assessments)

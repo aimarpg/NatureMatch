@@ -34,7 +34,10 @@ class PeopleCounterTests(unittest.TestCase):
                 ],
             }))
         output = io.StringIO()
-        with patch("sys.stdin", io.StringIO("\n".join(records))), contextlib.redirect_stdout(output):
+        with (
+            patch("sys.stdin", io.StringIO("\n".join(records))),
+            contextlib.redirect_stdout(output),
+        ):
             code = main([
                 "--initial-count", str(initial),
                 "--a-enter-cm", "65", "--a-clear-cm", "75",
@@ -209,3 +212,23 @@ class PeopleCounterTests(unittest.TestCase):
 
         self.assertEqual(code, 1)
         self.assertIn("Pending batches remain", errors.getvalue())
+
+    def test_api_option_refreshes_an_unchanged_count_without_clearing_stale_quality(self):
+        for pairs, quality, expected_batches in (
+            ([CLEAR] * 301, "experimental", 2),
+            ([CLEAR, (None, 120), *([CLEAR] * 300)], "stale", 3),
+        ):
+            with (
+                self.subTest(quality=quality),
+                patch("naturematch.tools.count_people.OutboxSender") as sender_factory,
+                patch("naturematch.tools.count_people.SQLiteOutbox"),
+            ):
+                self.replay(pairs, initial=3, extra=("--api-url", "http://127.0.0.1:8000"))
+
+            batches = [call.args[0] for call in sender_factory.return_value.enqueue.call_args_list]
+            self.assertEqual(len(batches), expected_batches)
+            first, last = batches[0].observations[0], batches[-1].observations[0]
+            self.assertEqual(last.value, 3)
+            self.assertEqual(last.quality, quality)
+            self.assertGreaterEqual(last.ts - first.ts, timedelta(minutes=1))
+            self.assertTrue(all(not batch.events for batch in batches))

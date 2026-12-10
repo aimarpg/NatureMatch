@@ -8,6 +8,7 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from naturematch.assessment.config import RecommendationConfig
 from naturematch.service.storage.influx import InfluxRecordStore
 from naturematch.service.storage.memory import MemoryRecordStore
 from naturematch.service.storage.records import InvalidRecord, RecordConflict, StoreUnavailable
@@ -21,6 +22,8 @@ WEB_DIR = Path(__file__).resolve().parents[2] / "web" / "static"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    config_dir = Path(os.getenv("NM_RECOMMENDATION_CONFIG_DIR", "config"))
+    app.state.recommendations = RecommendationConfig.load(config_dir)
     url = os.getenv("NM_INFLUX_URL")
     if not url:
         app.state.storage = MemoryRecordStore()
@@ -58,11 +61,12 @@ app = FastAPI(
 
 With InfluxDB configured, a successful receipt means the records were stored. Local runs
 without InfluxDB use an in-memory store. Entrance crossings and occupancy estimates are
-separate from voluntary check-ins. Assessment recommendations are planned.
+separate from voluntary check-ins. Recommendations use the latest station observations.
 """,
     openapi_tags=[
         {"name": "Ingestion", "description": "Submit station records and inspect retry receipts."},
         {"name": "Stations", "description": "Read the measurements and crossings received so far."},
+        {"name": "Recommendations", "description": "Compare station conditions by activity."},
         {"name": "Service", "description": "Check the health of the API process."},
     ],
 )

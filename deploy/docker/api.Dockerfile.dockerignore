@@ -5,3 +5,6 @@
 **/__pycache__/
 **/*.py[cod]
 **/*.egg-info/
+!config/
+!config/places.yaml
+!config/activity_profiles.yaml
