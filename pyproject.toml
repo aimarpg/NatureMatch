@@ -29,9 +29,8 @@ src = ["src", "tests"]
 where = ["src"]
 
 [tool.setuptools.package-data]
+"naturematch" = ["web/static/*", "web/static/demo/*"]
 "naturematch.service.api" = ["swagger.css"]
-# The visitor web UI, served by the API (also inside the Docker image).
-"naturematch.web" = ["static/*", "static/demo/*"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]

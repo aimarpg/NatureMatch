@@ -1,8 +1,15 @@
 apiVersion: 1
 datasources:
   - name: InfluxDB
+    uid: naturematch-influxdb
     type: influxdb
     access: proxy
-    url: http://influxdb:8086
-    jsonData: {version: Flux, organization: naturematch, defaultBucket: observations}
-    secureJsonData: {token: "${NM_INFLUX_TOKEN}"}
+    url: "${GRAFANA_INFLUX_URL}"
+    isDefault: true
+    editable: false
+    jsonData:
+      version: Flux
+      organization: "${GRAFANA_INFLUX_ORG}"
+      defaultBucket: "${NM_INFLUX_BUCKET}"
+    secureJsonData:
+      token: "${NM_INFLUX_TOKEN}"
