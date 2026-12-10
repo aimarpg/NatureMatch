@@ -19,5 +19,8 @@ __pycache__/
 /.mypy_cache/
 /.ruff_cache/
 *.egg-info/
+/data/station-outbox.sqlite3
+/data/demo-crossings-outbox.sqlite3
+/data/demo-crossings-outbox.sqlite3-*
 /data/environment-outbox.sqlite3
 /data/environment-outbox.sqlite3-*

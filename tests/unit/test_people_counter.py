@@ -137,6 +137,7 @@ class PeopleCounterTests(unittest.TestCase):
             patch("naturematch.tools.count_people.SQLiteOutbox") as outbox_factory,
             patch("naturematch.tools.count_people.OutboxSender") as sender_factory,
         ):
+            outbox_factory.return_value.pending.return_value = []
             code = main([
                 "--initial-count", "0",
                 "--a-enter-cm", "65", "--a-clear-cm", "75",
@@ -160,3 +161,51 @@ class PeopleCounterTests(unittest.TestCase):
         self.assertEqual(crossing_batch.events[0].station_id, "physical-station")
         self.assertEqual(crossing_batch.observations[0].value, 1)
         outbox_factory.assert_called_once_with("unused.sqlite3")
+
+    def test_simulation_sends_labeled_initial_entry_and_exit_batches(self):
+        output = io.StringIO()
+        with (
+            contextlib.redirect_stdout(output),
+            patch("naturematch.tools.count_people.SQLiteOutbox") as outbox_factory,
+            patch("naturematch.tools.count_people.OutboxSender") as sender_factory,
+        ):
+            outbox_factory.return_value.pending.return_value = []
+            code = main([
+                "--simulate", "--demo-station-id", "NM-01",
+                "--initial-count", "0",
+                "--a-enter-cm", "65", "--a-clear-cm", "75",
+                "--b-enter-cm", "80", "--b-clear-cm", "90",
+                "--api-url", "http://station-api",
+            ])
+
+        self.assertEqual(code, 0)
+        outbox_factory.assert_called_once_with("data/demo-crossings-outbox.sqlite3")
+        batches = [call.args[0] for call in sender_factory.return_value.enqueue.call_args_list]
+        self.assertEqual([event.direction for batch in batches for event in batch.events],
+                         ["in", "out"])
+        self.assertTrue(all(event.station_id == "NM-01" for batch in batches for event in batch.events))
+        observations = [batch.observations[0] for batch in batches]
+        self.assertEqual([row.value for row in observations], [0, 1, 0])
+        self.assertTrue(all(row.quality == "simulated" for row in observations))
+        self.assertTrue(all(row.station_id == "NM-01" for row in observations))
+        last_line = json.loads(output.getvalue().splitlines()[-1])
+        self.assertEqual(last_line["crossing"], "out")
+
+    def test_upload_mode_reports_pending_batches(self):
+        with (
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()) as errors,
+            patch("naturematch.tools.count_people.SQLiteOutbox") as outbox_factory,
+            patch("naturematch.tools.count_people.OutboxSender"),
+        ):
+            outbox_factory.return_value.pending.return_value = [(1, "batch")]
+            code = main([
+                "--simulate",
+                "--initial-count", "0",
+                "--a-enter-cm", "65", "--a-clear-cm", "75",
+                "--b-enter-cm", "80", "--b-clear-cm", "90",
+                "--api-url", "http://station-api",
+            ])
+
+        self.assertEqual(code, 1)
+        self.assertIn("Pending batches remain", errors.getvalue())

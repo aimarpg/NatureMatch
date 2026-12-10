@@ -438,6 +438,39 @@ Compare the directions and occupancy against a manual tally, then query
 requires every entrance to be covered. Keep plain HTTP restricted to controlled
 isolated-network tests.
 
+#### Simulate a crossing upload without sensors
+
+The counter can generate one entry and one exit using synthetic ultrasonic
+distance pairs. Those pairs pass through the same detection logic and upload
+queue as physical readings. From the repository root on the Pi, use the
+project Python environment and your existing API URL:
+
+```bash
+. ~/.config/naturematch/station.env
+PYTHONPATH=src python -m naturematch.tools.count_people --simulate \
+  --initial-count 0 --a-enter-cm 65 --a-clear-cm 75 \
+  --b-enter-cm 80 --b-clear-cm 90 --api-url "$API_URL"
+curl -fsS "$API_URL/stations/demo-crossings/crossings" | python3 -m json.tool
+curl -fsS "$API_URL/stations/demo-crossings/latest" | python3 -m json.tool
+```
+
+Each run adds one `in` and one `out` event and sends the occupancy snapshots
+0, 1, and 0. The latest occupancy is 0 with quality `simulated`. The default
+station ID is `demo-crossings`. To test the same station ID as the physical Pi,
+pass `--demo-station-id NM-01` and query `/stations/NM-01/crossings` and
+`/stations/NM-01/latest`. Those events appear alongside any existing crossing
+history for `NM-01`, and the simulated snapshots can become its latest occupancy.
+Simulation uses a separate queue at `data/demo-crossings-outbox.sqlite3`.
+The counter reports whether the API acknowledged all queued batches and leaves
+unsent batches on disk for retry. Rerunning creates a new entry and exit in
+addition to retrying any existing batches.
+
+Each crossing upload is a JSON object sent to `POST /batches`. The `events`
+list contains the direction, event ID, station ID, and UTC observation time.
+The `observations` list contains the resulting occupancy with its own ID.
+The first batch contains only the starting occupancy. InfluxDB stores crossings
+under `nm_crossing` and occupancy under `nm_observation`.
+
 ### Standalone ultrasonic distance test
 
 The [ultrasonic sensor test](src/naturematch/tools/hardware/read_ultrasonic.py)

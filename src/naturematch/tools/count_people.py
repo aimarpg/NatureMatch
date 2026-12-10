@@ -1,9 +1,9 @@
-"""Count crossings from paired Grove ultrasonic JSON lines on stdin."""
+"""Count crossings from paired ultrasonic JSON lines or simulated readings."""
 
 import argparse
 import json
 import sys
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from naturematch.common.models import CrossingEvent, IngestionBatch, Observation, Quality
 from naturematch.station.counter.crossing import ZoneCrossingDetector
@@ -14,9 +14,34 @@ ZONE_NAMES = {(False, False): "clear", (True, False): "a",
               (True, True): "both", (False, True): "b"}
 
 
-def _occupied(sensor, previous, enter_cm, clear_cm):
+def _simulated_pairs(station_id, pins, a_distances, b_distances):
+    # False selects the clear distance, True selects the occupied distance.
+    sequence = (
+        (False, False), (True, False), (True, True), (False, True), (False, False),
+        (False, True), (True, True), (True, False), (False, False),
+    )
+    interval = timedelta(milliseconds=200)
+    start = datetime.now(UTC) - (len(sequence) - 1) * interval
+    for index, (a, b) in enumerate(sequence):
+        ts = (start + index * interval).isoformat()
+        yield {
+            "station_id": station_id,
+            "ts": ts,
+            "sensors": [
+                {
+                    "pin_bcm": pin,
+                    "ts": ts,
+                    "distance": {"value": value, "unit": "cm"},
+                    "quality": Quality.SIMULATED,
+                }
+                for pin, value in zip(pins, (a_distances[a], b_distances[b]))
+            ],
+        }
+
+
+def _occupied(sensor, previous, enter_cm, clear_cm, sample_quality):
     value = sensor["distance"]["value"]
-    if (sensor["quality"] != "experimental" or sensor["distance"]["unit"] != "cm"
+    if (sensor["quality"] != sample_quality or sensor["distance"]["unit"] != "cm"
             or type(value) not in (int, float) or not 2 <= value <= 350):
         return None
     if value <= enter_cm:
@@ -29,6 +54,9 @@ def _occupied(sensor, previous, enter_cm, clear_cm):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", help="Station YAML for ultrasonic pins (defaults: BCM 5 and 18)")
+    parser.add_argument("--simulate", action="store_true", help="Generate one entry and one exit")
+    parser.add_argument("--demo-station-id", default="demo-crossings",
+                        help="Station ID in simulation mode (default: demo-crossings)")
     parser.add_argument("--initial-count", required=True, type=int, help="Known starting headcount")
     for zone in ("a", "b"):
         parser.add_argument(f"--{zone}-enter-cm", required=True, type=float,
@@ -40,9 +68,10 @@ def main(argv=None):
     parser.add_argument("--max-sample-gap-ms", default=500, type=int,
                         help="Maximum time between pair records (default: 500)")
     parser.add_argument("--api-url", help="API base URL; sends confirmed crossings and occupancy")
-    parser.add_argument("--outbox", default="data/station-outbox.sqlite3",
-                        help="SQLite retry queue path (default: data/station-outbox.sqlite3)")
+    parser.add_argument("--outbox", help="SQLite retry queue path (separate default for simulation)")
     args = parser.parse_args(argv)
+    if args.simulate and not args.demo_station_id.strip():
+        parser.error("--demo-station-id must not be empty")
     if args.initial_count < 0:
         parser.error("--initial-count must be nonnegative")
     if not (2 <= args.a_enter_cm < args.a_clear_cm <= 350
@@ -66,13 +95,28 @@ def main(argv=None):
     a, b = None, None
     stale = False
     initial_snapshot_sent = False
+    sample_quality = Quality.SIMULATED if args.simulate else Quality.EXPERIMENTAL
+    if args.simulate:
+        records = _simulated_pairs(
+            args.demo_station_id, pins,
+            (args.a_clear_cm, args.a_enter_cm), (args.b_clear_cm, args.b_enter_cm),
+        )
+        lines = map(json.dumps, records)
+    else:
+        lines = sys.stdin
+
+    outbox = None
     sender = None
     if args.api_url:
-        sender = OutboxSender(SQLiteOutbox(args.outbox), args.api_url)
+        default_outbox = (
+            "data/demo-crossings-outbox.sqlite3" if args.simulate else "data/station-outbox.sqlite3"
+        )
+        outbox = SQLiteOutbox(args.outbox or default_outbox)
+        sender = OutboxSender(outbox, args.api_url)
         sender.start()
 
     try:
-        for line_number, line in enumerate(sys.stdin, 1):
+        for line_number, line in enumerate(lines, 1):
             try:
                 record = json.loads(line)
                 ts = datetime.fromisoformat(record["ts"])
@@ -97,8 +141,8 @@ def main(argv=None):
                     detector.on_zones("unknown", now_ms)
                     a, b = None, None
                 previous_ms = now_ms
-                a = _occupied(outer, a, args.a_enter_cm, args.a_clear_cm)
-                b = _occupied(inner, b, args.b_enter_cm, args.b_clear_cm)
+                a = _occupied(outer, a, args.a_enter_cm, args.a_clear_cm, sample_quality)
+                b = _occupied(inner, b, args.b_enter_cm, args.b_clear_cm, sample_quality)
             except (KeyError, TypeError, ValueError, OverflowError) as exc:
                 print(f"Invalid paired record on line {line_number}: {exc}", file=sys.stderr)
                 return 1
@@ -113,12 +157,13 @@ def main(argv=None):
                 if crossing in ("in", "out")
                 else occupancy.count
             )
+            occupancy_quality = Quality.STALE if stale else sample_quality
             record["zone"] = zone
             record["crossing"] = crossing
             record["occupancy"] = {
                 "value": current_count,
                 "unit": "people",
-                "quality": "stale" if stale else "experimental",
+                "quality": occupancy_quality,
             }
             if sender is not None and (
                 not initial_snapshot_sent
@@ -136,7 +181,7 @@ def main(argv=None):
                     value=current_count,
                     unit="people",
                     ts=ts,
-                    quality=Quality.STALE if stale else Quality.EXPERIMENTAL,
+                    quality=occupancy_quality,
                 )
                 sender.enqueue(IngestionBatch(events=event, observations=[observation]))
                 initial_snapshot_sent = True
@@ -149,6 +194,11 @@ def main(argv=None):
     if station_id is None:
         print("No paired readings received.", file=sys.stderr)
         return 1
+    if outbox is not None:
+        if outbox.pending():
+            print(f"Pending batches remain in {outbox.path}", file=sys.stderr)
+            return 1
+        print("All queued crossing batches acknowledged by the API.", file=sys.stderr)
     return int(stale)
 
 
