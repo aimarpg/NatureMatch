@@ -3,16 +3,18 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class Quality(StrEnum):
     OK = "ok"
     STALE = "stale"
     MISSING = "missing"
-    EXPERIMENTAL = "experimental"   # gas / UV
+    INVALID = "invalid"
+    EXPERIMENTAL = "experimental"
     SIMULATED = "simulated"
 
 
@@ -21,14 +23,15 @@ class Observation(BaseModel):
     station_id: str
     metric: str            # temperature | humidity | noise | light | uv | air | occupancy
     value: float | None
-    unit: str              # C | % | dB | lx | idx | people
+    unit: str              # e.g. C, %, ADC counts, people; use calibrated units only when supported
     ts: datetime = Field(default_factory=lambda: datetime.now(UTC))
     quality: Quality = Quality.OK
 
 
 class CrossingEvent(BaseModel):
+    id: str = Field(default_factory=lambda: uuid4().hex)
     station_id: str
-    direction: str         # "in" | "out" | "incomplete"
+    direction: Literal["in", "out"]
     ts: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
@@ -45,6 +48,35 @@ class CheckinEvent(BaseModel):
     matched: bool = True   # False: check-out with no known check-in at this station
     ts: datetime = Field(default_factory=lambda: datetime.now(UTC))
     quality: Quality = Quality.OK
+
+
+class IngestionBatch(BaseModel):
+    events: list[CrossingEvent] = Field(default_factory=list)
+    observations: list[Observation] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_records(self) -> IngestionBatch:
+        station_ids = {event.station_id for event in self.events}
+        station_ids.update(observation.station_id for observation in self.observations)
+        if not station_ids:
+            raise ValueError("an ingestion batch must contain at least one record")
+        if any(not station_id.strip() for station_id in station_ids):
+            raise ValueError("ingestion records must have a nonempty station_id")
+        if len(station_ids) != 1:
+            raise ValueError("all records in an ingestion batch must use one station_id")
+        return self
+
+
+class IngestResponse(BaseModel):
+    accepted: int
+    duplicates: int
+
+
+class IngestionReceipt(BaseModel):
+    accepted_events: int = Field(ge=0, strict=True)
+    duplicate_events: int = Field(ge=0, strict=True)
+    accepted_observations: int = Field(ge=0, strict=True)
+    duplicate_observations: int = Field(ge=0, strict=True)
 
 
 class Assessment(BaseModel):

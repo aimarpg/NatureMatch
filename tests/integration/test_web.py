@@ -2,21 +2,28 @@ import json
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 from fastapi.testclient import TestClient
 
 from naturematch.service.api.app import WEB_DIR, app
 
 ROOT = Path(__file__).resolve().parents[2]
-c = TestClient(app)
+
+
+@pytest.fixture
+def c(monkeypatch):
+    monkeypatch.delenv("NM_INFLUX_URL", raising=False)   # in-memory store, as in test_api
+    with TestClient(app) as client:
+        yield client
 
 
 def activity_ids() -> set[str]:
     return set(yaml.safe_load((ROOT / "config" / "activity_profiles.yaml").read_text()))
 
 
-def test_index_and_assets_are_served():
-    r = c.get("/")
+def test_index_and_assets_are_served(c):
+    r = c.get("/index.html")
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
     assert "Find your green space" in r.text
@@ -25,9 +32,10 @@ def test_index_and_assets_are_served():
         assert c.get(path).status_code == 200, path
 
 
-def test_api_routes_still_take_precedence():
+def test_api_routes_still_take_precedence(c):
     assert c.get("/health").json() == {"status": "ok"}
     assert c.get("/openapi.json").status_code == 200
+    assert "SwaggerUIBundle" in c.get("/").text     # / is the API's Swagger page
 
 
 def test_web_activities_match_profiles():

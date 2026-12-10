@@ -1,25 +1,40 @@
+name: naturematch
+
 services:
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/api.Dockerfile
+    ports:
+      - "${NM_API_BIND_ADDRESS:-127.0.0.1}:${NM_API_PORT:-8000}:8000"
+    environment:
+      NM_INFLUX_URL: http://influxdb:8086
+      NM_INFLUX_ORG: ${NM_INFLUX_ORG:-naturematch}
+      NM_INFLUX_BUCKET: ${NM_INFLUX_BUCKET:-observations}
+      NM_INFLUX_TOKEN: ${NM_INFLUX_TOKEN:-}
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
   influxdb:
     image: influxdb:2.7
-    ports: ["8086:8086"]
-    env_file: ../../.env
-    environment:
-      DOCKER_INFLUXDB_INIT_MODE: setup
-      DOCKER_INFLUXDB_INIT_USERNAME: admin
-      DOCKER_INFLUXDB_INIT_PASSWORD: ${NM_INFLUX_TOKEN}
-      DOCKER_INFLUXDB_INIT_ORG: ${NM_INFLUX_ORG}
-      DOCKER_INFLUXDB_INIT_BUCKET: ${NM_INFLUX_BUCKET}
-      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${NM_INFLUX_TOKEN}
-    volumes: [influx-data:/var/lib/influxdb2]
-    restart: unless-stopped
-  grafana:
-    image: grafana/grafana:11.2.0
-    ports: ["3000:3000"]
-    depends_on: [influxdb]
-    env_file: ../../.env
+    container_name: naturematch-influx
+    ports:
+      - "127.0.0.1:8086:8086"
     volumes:
-      - grafana-data:/var/lib/grafana
-      - ./grafana/provisioning:/etc/grafana/provisioning
-      - ./grafana/dashboards:/var/lib/grafana/dashboards
+      - influx-data:/var/lib/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping", "--host", "http://127.0.0.1:8086"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     restart: unless-stopped
-volumes: {influx-data: {}, grafana-data: {}}
+
+volumes:
+  influx-data:
+    external: true
+    name: naturematch-influx-volume

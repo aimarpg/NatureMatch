@@ -13,3 +13,11 @@ __pycache__/
 /data/checkins.jsonl
 /data/station-outbox.sqlite3
 /data/station-outbox.sqlite3-*
+/__pycache__/
+**/__pycache__/
+/.pytest_cache/
+/.mypy_cache/
+/.ruff_cache/
+*.egg-info/
+/data/environment-outbox.sqlite3
+/data/environment-outbox.sqlite3-*

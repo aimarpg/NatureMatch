@@ -1,0 +1,37 @@
+# NatureMatch station settings. Verify models and connections against
+# docs/hardware/pin-inventory.md before using physical hardware.
+station_id: NM-01
+simulate: false
+sampling:
+  environment_s: 10
+sensors:
+  dht:    {enabled: true,  model: "11", pin: 16}
+  sound:  {enabled: true,  adc_channel: 0, adc_address: 0x08}
+  light:  {enabled: true,  adc_channel: 2, adc_address: 0x08}
+
+# Grove Ultrasonic Distance Sensor V2.0 pair used by the entrance tools.
+ultrasonic:
+  a_pin_bcm: 5   # Outside zone (A)
+  b_pin_bcm: 18  # Inside zone (B)
+
+# Voluntary check-in/out with the NatureMatch Android app (see docs/checkin.md).
+# M5Stack Unit RFID 2 (WS1850S) on a Grove I2C socket.
+checkin:
+  enabled: true
+  i2c_bus: 1
+  i2c_address: 0x28
+  poll_s: 0.2
+  session_expiry_h: 4          # keep equal to SESSION_EXPIRY_MS in the Android app
+  spool: data/checkins.jsonl
+
+# Grove 16x2 LCD (White on Blue, JHD1802), used by the LCD diagnostic and by the check-in
+# reader ("Welcome!" / "Goodbye!", shown for at least hold_s seconds).
+lcd:
+  enabled: true
+  i2c_bus: 1
+  i2c_address: 0x3E
+  hold_s: 5
+
+# Fallback for a local API. Set API_URL in ~/.config/naturematch/station.env
+# on the Pi to use another server.
+api_url: http://localhost:8000
