@@ -12,13 +12,15 @@ IoT station (Raspberry Pi 5) + API + activity assessment + Grafana. See `docs/`.
 See the [local Docker Compose setup](docs/installation.md#local-api-and-influxdb-on-docker-desktop)
 to start the API and InfluxDB together and view simulated test readings.
 
-## Visitor web UI (status 26 November 2026)
+## Visitor web UI (status 10 December 2026)
 
-`index.html` ranks places for six activities (`config/activity_profiles.yaml`) after checking must-haves (step-free route, tables, benches). `feedback.html?place=<id>` was written for a printed entrance code, which the team dropped on 3 December 2026; its future needs a decision. The pages are written, but the API endpoints they call (`GET /api/v1/assessments`, `POST /api/v1/feedback`) are not implemented yet; see the [proposed contract](docs/api/README.md). Until then, the pages show an error state. Add `?demo=1` to see them with clearly labelled simulated data. The UI has not been tested in a browser or against InfluxDB data.
+`index.html` ranks places for six activities after checking must-haves (step-free route, tables, benches). The API has no surveyed access data yet, so in live mode every must-have starts off, and switching one on lists places under "Not known yet" instead of guessing. `feedback.html?place=<id>` was written for a printed entrance code, which the team dropped on 3 December 2026; its endpoint (`POST /api/v1/feedback`, [proposed contract](docs/api/README.md)) is not implemented and its future needs a decision. The web is served by the API: start it (see below) and open `/index.html`.
 
-## Visitor accounts (status 9 December 2026)
+Since 10 December 2026 the web (`index.html`) and the Android app show **live recommendations from the API** (`GET /recommendations`, scored from the latest InfluxDB readings) with the readings behind them, and the voluntary NFC totals per station, kept apart from the people estimate. Light and noise are shown as raw sensor levels (ADC counts), not lux or dB. Only quiet study and socialising are scored; the other four activities show "not available yet". `?demo=1` (web) or tapping the error message (app) shows the labelled simulated demo. Checked against a local API with simulated readings; not yet with the Pi's InfluxDB data, and the app has not been run on a device.
 
-Visitors now sign up (name, email, password) and log in before they see recommendations, on the web (`login.html`) and in the Android app (`LoginActivity`). This changes the proposal's account-free flow and needs team confirmation. It is a **local prototype**: accounts stay in the browser or on the phone where they were made, with the password hashed. There is no server, so it is not real security. Tested in Chrome and the app on an Android emulator only. See [accounts](docs/accounts.md).
+## Visitor accounts (status 10 December 2026)
+
+Visitors sign up (name, email, password) and log in before they see recommendations, on the web (`login.html`) and in the Android app (`LoginActivity`). Since 10 December 2026 accounts are **stored by the API in SQLite** (`/auth/*` endpoints, password hashed on the server; clients keep only a token), and the app **links each NFC check-in session to the account** so the API can count distinct people who checked in (`GET /stations/{id}/checkins/summary`, totals only). Both change the proposal's account-free, anonymous design and need team approval. The app's API address is set at build time in `android/local.properties` (`naturematch.apiUrl`, HTTPS, e.g. Tailscale Serve). Plain HTTP only on the isolated test network. See [accounts](docs/accounts.md).
 
 ## Voluntary check-in (status 3 December 2026)
 
@@ -133,7 +135,7 @@ This is the logical design. The environmental station and entrance counter run s
 
 ## Privacy and responsible deployment
 
-The prototype uses anonymous ultrasonic counting and sound-level measurements without recording or transmitting audio. Optional NFC sessions would use temporary identifiers. No camera-based monitoring is planned. The visitor application was intended to work without an account (since 9 December 2026 the prototype asks for a local account; see [accounts](docs/accounts.md)); location filtering would take place on the user's device without storing location, and personal access requirements would not be exposed to other visitors.
+The prototype uses anonymous ultrasonic counting and sound-level measurements without recording or transmitting audio. Optional NFC sessions would use temporary identifiers. No camera-based monitoring is planned. The visitor application was intended to work without an account (since 9 December 2026 the prototype asks for an account, stored by the API since 10 December 2026, and NFC check-ins are linked to it to count distinct people; this needs team approval, see [accounts](docs/accounts.md)); location filtering would take place on the user's device without storing location, and personal access requirements would not be exposed to other visitors.
 
 HTTP is proposed for controlled tests on an isolated local network. Deployment beyond that environment would require HTTPS, authenticated administration and device credentials; future MQTT connections would use TLS. These are design requirements to implement and verify, not current security guarantees.
 
@@ -347,6 +349,12 @@ The HTTP handlers live together in
 | GET | `/stations/{station_id}/latest` | Read the latest received observation per metric. |
 | GET | `/stations/{station_id}/crossings` | Read confirmed crossings in timestamp order. |
 | GET | `/recommendations?activity=quiet_studying` | Assess registered places and return the best suitable candidate. |
+| POST | `/checkins` | Upload NFC check-in events from the reader (see [check-in](docs/checkin.md)). |
+| GET | `/stations/{station_id}/checkins` | Read check-in events. |
+| GET | `/stations/{station_id}/checkins/summary` | NFC totals: checked in now, distinct people, visits. Not occupancy. |
+| POST | `/auth/register`, `/auth/login`, `/auth/logout` | Visitor accounts (see [accounts](docs/accounts.md)). |
+| GET, DELETE | `/auth/me` | Current account; delete it with its visit links. |
+| POST, GET | `/me/visits` | Link a check-in session to your account; list your visits. |
 | GET | `/health` | Check whether the API process is responding. |
 
 These paths replace the earlier `/api/v1` routes. Update the API and station

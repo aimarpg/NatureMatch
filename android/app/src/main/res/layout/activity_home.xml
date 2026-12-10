@@ -50,10 +50,11 @@
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_badge_warn"
                 android:text="@string/demo_badge"
-                android:textColor="@color/warn_ink" />
+                android:textColor="@color/warn_ink"
+                android:visibility="gone" />
         </LinearLayout>
 
-        <!-- .account (prototype accounts, see docs/accounts.md) -->
+        <!-- .account (accounts on the API, see docs/accounts.md) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -190,6 +191,18 @@
             android:paddingEnd="14dp"
             android:paddingBottom="12dp"
             android:textColor="@color/bad_ink"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <!-- No place reaches the activity threshold (live data). -->
+        <TextView
+            android:id="@+id/no_top"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:background="@drawable/bg_empty"
+            android:padding="14dp"
+            android:textColor="@color/ink_2"
             android:textSize="13sp"
             android:visibility="gone" />
 
@@ -427,5 +440,22 @@
             android:text="@string/about_data"
             android:textColor="@color/muted"
             android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:lineSpacingMultiplier="1.25"
+            android:text="@string/about_account_home"
+            android:textColor="@color/muted"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/delete_account"
+            style="@style/Widget.NatureMatch.Button.Light.Small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/delete_account" />
     </LinearLayout>
 </ScrollView>

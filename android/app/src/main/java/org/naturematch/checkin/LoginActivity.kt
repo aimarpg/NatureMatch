@@ -16,7 +16,8 @@ import java.util.concurrent.Executors
 
 /**
  * Log in / sign up (start screen). Same flow and wording as login.html on the web.
- * PROTOTYPE accounts stored only on this phone: see AccountStore and docs/accounts.md.
+ * Accounts are stored by the NatureMatch API; the phone keeps only the session token.
+ * See AccountStore and docs/accounts.md.
  */
 class LoginActivity : AppCompatActivity() {
 

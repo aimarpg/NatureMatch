@@ -17,7 +17,10 @@ Consequences to keep in mind:
   - The session code is 8 random bytes made for one visit, not a phone or card ID.
   - Android also uses a random radio ID for card emulation, and the station never stores or
     logs it.
-  - The app has no internet permission.
+  - Since 10 December 2026 the app sends the session code, with the visitor's login token, to
+    the API (`POST /me/visits`), which links it to the account to count distinct people. This
+    is a privacy scope change that needs team approval; see [accounts](accounts.md). Public
+    totals never name anyone, and deleting the account deletes the links.
   - Sessions end with exit or after 4 hours.
 - **The web feedback page** (`feedback.html?place=…`) assumed a printed code. It no longer fits
   this decision and needs a team decision (remove it or adapt it).
@@ -183,22 +186,27 @@ Known risks:
 
 ## Android app (`android/`)
 
-- Kotlin, minSdk 24, no internet permission.
+- Kotlin, minSdk 24. Internet permission (since 10 December 2026) for the API only, over HTTPS:
+  `BuildConfig.API_URL` from `naturematch.apiUrl` in `android/local.properties` (git-ignored).
 - `CheckinApduService` answers the reader.
 - `CheckinStore` keeps the active session and the prepared action.
-- `LoginActivity` is the launcher: visitors sign up or log in first, with prototype accounts
-  stored only on the phone ([accounts](accounts.md)). Home and check-in send visitors without
-  a session back to it. The account is not linked to check-ins.
+- `LoginActivity` is the launcher: visitors sign up or log in first, with accounts stored by
+  the API ([accounts](accounts.md)). Home and check-in send visitors without a session back to it.
+- Each new check-in session is linked to the account on the API (`VisitLinks`,
+  `POST /me/visits`), queued while offline, so the API can count distinct people who checked in.
+  The reader still receives only the activity and the session code, never the account.
 - `HomeActivity` is the main screen after login: the same recommendations page as the web (activity pills,
   must-have switches, top pick, place cards with people, noise, light and temperature readings,
-  reasons, unknown and excluded places, data notes). It shows **simulated demo data only**: the
-  web's `src/naturematch/web/static/demo/demo-data.json`, bundled unchanged as an asset by
-  `app/build.gradle.kts`, and ranked like `demoAssess()` in `app.js` (`Recommendations.kt`,
-  tested in `RecommendationsTest`). It does not read the API or InfluxDB.
+  reasons, unknown and excluded places, data notes). It shows the API's live recommendation
+  (`GET /recommendations`, from the latest InfluxDB readings) and the NFC totals
+  (`/stations/{id}/checkins/summary`), refreshed every minute. If the API can't be reached,
+  tapping the error shows the **simulated demo data**: the web's
+  `src/naturematch/web/static/demo/demo-data.json`, bundled unchanged as an asset and ranked like
+  `demoAssess()` in `app.js`. Parsing is tested in `RecommendationsTest`.
 - `MainActivity` is the check-in screen, opened from the "Got there? Check in." card.
 - The app text is in English, worded like the web. The palette in `res/values/colors.xml` copies
   the `:root` colours of `src/naturematch/web/static/style.css`. Keep both in sync when either
-  changes. The app still has no internet permission.
+  changes.
 
 To build:
 

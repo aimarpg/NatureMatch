@@ -1,14 +1,19 @@
 package org.naturematch.checkin
 
+import java.util.Calendar
+import java.util.TimeZone
 import org.json.JSONObject
 
 /*
- * Visitor recommendations, SIMULATED demo version.
+ * Visitor recommendations.
  *
- * Mirrors demoAssess() in src/naturematch/web/static/app.js: must-haves are checked first, then
- * the remaining places are ordered by hand-written demo scores. Nothing here is a measurement or a
- * computed recommendation. Data: demo-data.json, the web's own demo file
- * (src/naturematch/web/static/demo), bundled as an asset by app/build.gradle.kts.
+ * Live: parseLive() reads GET /recommendations from the NatureMatch API, which scores the latest
+ * InfluxDB readings with the activity profiles (src/naturematch/assessment). Same mapping as
+ * liveAssess() in src/naturematch/web/static/app.js.
+ *
+ * Demo: parse() + assess() mirror demoAssess() in app.js: must-haves are checked first, then the
+ * remaining places are ordered by hand-written demo scores. Data: demo-data.json, the web's own
+ * demo file (src/naturematch/web/static/demo), bundled as an asset by app/build.gradle.kts.
  */
 
 /** One reading. A missing reading stays null; it never becomes zero. */
@@ -21,10 +26,16 @@ data class Measurement(
 ) {
     /** Same rule as valueOf() in app.js: no value, or quality "missing", means no reading. */
     val reading: Double? get() = if (quality == "missing") null else value
+
+    companion object {
+        /** ageSeconds of a reading without a timestamp (a missing observation). */
+        const val NO_TIME = Long.MAX_VALUE
+    }
 }
 
 data class Place(
     val id: String,
+    val stationId: String = id,
     val name: String,
     val example: Boolean,
     val surface: String?,
@@ -37,7 +48,7 @@ data class Place(
     fun reading(metric: String): Double? = measurements.firstOrNull { it.metric == metric }?.reading
 
     /** Age of the newest reading, or null when there are no readings. */
-    val newestAgeSeconds: Long? get() = measurements.minOfOrNull { it.ageSeconds }
+    val newestAgeSeconds: Long? get() = measurements.filter { it.ageSeconds != Measurement.NO_TIME }.minOfOrNull { it.ageSeconds }
 
     val hasStale: Boolean get() = measurements.any { it.quality == "stale" }
 
@@ -45,7 +56,14 @@ data class Place(
     val flaggedQualities: List<String> get() = measurements.map { it.quality }.filter { it != "ok" }.distinct()
 }
 
-data class RankedPlace(val place: Place, val score: Double?, val reasons: List<String>)
+data class RankedPlace(
+    val place: Place,
+    val score: Double?,
+    val reasons: List<String>,
+    /** Live only: suitable | below_threshold | insufficient_data. null for demo scores. */
+    val status: String? = null,
+    val recommended: Boolean = false,
+)
 
 /** A place left out of the ranking, with the must-haves that caused it. */
 data class FilteredPlace(val place: Place, val needs: List<String>)
@@ -56,6 +74,20 @@ data class Assessment(
     val unknown: List<FilteredPlace>,
     /** Some chosen must-have is recorded as absent. */
     val excluded: List<FilteredPlace>,
+    /** True for API results: scores are computed, and only [recommendedId] is a top pick. */
+    val live: Boolean = false,
+    val recommendedId: String? = null,
+)
+
+/** Voluntary NFC totals for one station (GET /stations/{id}/checkins/summary). Not occupancy. */
+data class CheckinSummary(val checkedInNow: Int, val people: Int, val windowHours: Int)
+
+/** The API's answer for one activity, in the API's score order. */
+data class LiveRecommendation(
+    val activity: String,
+    val demo: Boolean,
+    val recommendedId: String?,
+    val places: List<RankedPlace>,
 )
 
 object Recommendations {
@@ -98,6 +130,71 @@ object Recommendations {
         }
     }
 
+    /** Factor status from the API -> reading quality shown on the tiles. */
+    private val FACTOR_QUALITY = mapOf("used" to "ok", "simulated" to "simulated")
+
+    fun parseLive(json: String, nowMillis: Long): LiveRecommendation {
+        val root = JSONObject(json)
+        val demo = root.optBoolean("demo", false)
+        val recommended = if (root.isNull("recommended_place_id")) null else root.getString("recommended_place_id")
+        val list = root.getJSONArray("assessments")
+        val places = List(list.length()) { i ->
+            val a = list.getJSONObject(i)
+            val factors = a.getJSONObject("factors")
+            val measurements = factors.keys().asSequence().map { metric ->
+                val factor = factors.getJSONObject(metric)
+                val o = if (factor.isNull("observation")) null else factor.getJSONObject("observation")
+                val ts = o?.optString("ts")?.let { Iso.parseMillis(it) }
+                Measurement(
+                    metric = metric,
+                    value = if (o == null || o.isNull("value")) null else o.getDouble("value"),
+                    unit = o?.optString("unit", "").orEmpty(),
+                    ageSeconds = if (ts == null) Measurement.NO_TIME else ((nowMillis - ts) / 1000).coerceAtLeast(0),
+                    quality = if (o == null) "missing" else FACTOR_QUALITY[factor.getString("status")] ?: factor.getString("status"),
+                )
+            }.toList()
+            val reasons = a.getJSONArray("reasons")
+            val id = a.getString("place_id")
+            RankedPlace(
+                place = Place(
+                    id = id,
+                    stationId = a.getString("station_id"),
+                    name = a.getString("name"),
+                    example = demo,
+                    surface = null,
+                    access = NEEDS.associateWith { null },   // the API has no surveyed access data yet
+                    measurements = measurements,
+                    scores = emptyMap(),
+                    reasons = emptyMap(),
+                ),
+                score = if (a.isNull("score")) null else a.getDouble("score"),
+                reasons = List(reasons.length()) { reasons.getString(it) },
+                status = a.getString("status"),
+                recommended = id == recommended,
+            )
+        }
+        return LiveRecommendation(root.getString("activity"), demo, recommended, places)
+    }
+
+    fun parseSummary(json: String): CheckinSummary {
+        val o = JSONObject(json)
+        return CheckinSummary(o.getInt("checked_in_now"), o.getInt("people"), o.getDouble("window_hours").toInt())
+    }
+
+    /**
+     * Must-haves first, like the demo: access is unknown for every API place, so any chosen
+     * must-have lists the place under "not known yet" instead of ranking it. The recommended
+     * place goes first; the rest keep the API's score order.
+     */
+    fun assessLive(rec: LiveRecommendation, needs: Set<String>): Assessment {
+        val wanted = NEEDS.filter { it in needs }
+        val ordered = rec.places.sortedByDescending { it.recommended }   // stable
+        if (wanted.isNotEmpty()) {
+            return Assessment(emptyList(), ordered.map { FilteredPlace(it.place, wanted) }, emptyList(), true, rec.recommendedId)
+        }
+        return Assessment(ordered, emptyList(), emptyList(), true, rec.recommendedId)
+    }
+
     /** Access check first, then ranking. Same order of rules as demoAssess() in app.js. */
     fun assess(places: List<Place>, activity: String, needs: Set<String>): Assessment {
         val ranked = mutableListOf<Place>()
@@ -126,5 +223,29 @@ object Recommendations {
             unknown = unknown,
             excluded = excluded,
         )
+    }
+}
+
+/** ISO-8601 timestamps from the API (java.time needs API 26; minSdk is 24). No offset means UTC. */
+object Iso {
+    private val PATTERN =
+        Regex("""^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$""")
+
+    fun parseMillis(text: String): Long? {
+        val m = PATTERN.matchEntire(text.trim()) ?: return null
+        val g = m.groupValues
+        val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(g[1].toInt(), g[2].toInt() - 1, g[3].toInt(), g[4].toInt(), g[5].toInt(), g[6].toInt())
+        }
+        val fraction = g[7].drop(1).take(3).padEnd(3, '0').ifEmpty { "0" }.toInt()
+        var millis = calendar.timeInMillis + fraction
+        val zone = g[8]
+        if (zone.isNotEmpty() && zone != "Z") {
+            val digits = zone.drop(1).replace(":", "")
+            val offset = (digits.take(2).toInt() * 60 + digits.drop(2).toInt()) * 60_000L
+            millis -= if (zone[0] == '+') offset else -offset
+        }
+        return millis
     }
 }

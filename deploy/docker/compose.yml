@@ -12,6 +12,10 @@ services:
       NM_INFLUX_ORG: ${NM_INFLUX_ORG:-naturematch}
       NM_INFLUX_BUCKET: ${NM_INFLUX_BUCKET:-observations}
       NM_INFLUX_TOKEN: ${NM_INFLUX_TOKEN:-}
+      # Visitor accounts (SQLite) on their own volume, so they survive rebuilds.
+      NM_ACCOUNTS_DB: /data/accounts.sqlite3
+    volumes:
+      - accounts-data:/data
     depends_on:
       influxdb:
         condition: service_healthy
@@ -35,6 +39,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  accounts-data:
   influx-data:
     external: true
     name: naturematch-influx-volume

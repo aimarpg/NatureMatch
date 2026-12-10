@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No INTERNET permission: the app never sends anything over the network.
-     Data only leaves the phone when the visitor taps the station's reader. -->
+<!-- INTERNET: accounts, live recommendations and linking check-in sessions to the account, all
+     with the NatureMatch API over HTTPS (BuildConfig.API_URL; cleartext stays disabled).
+     The station's reader still receives only the activity and the random visit code. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.NFC" />
     <!-- Optional: recommendations work on any phone. The check-in screen checks for NFC card
          emulation at runtime and explains when the phone is not supported. -->
@@ -17,7 +19,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.NatureMatch">
 
-        <!-- Log in / sign up: start screen. Prototype accounts stored on this phone (docs/accounts.md). -->
+        <!-- Log in / sign up: start screen. Accounts are stored by the NatureMatch API (docs/accounts.md). -->
         <activity
             android:name=".LoginActivity"
             android:exported="true"
@@ -28,7 +30,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Recommendations (same layout as the web), with simulated demo data. Needs a session. -->
+        <!-- Recommendations (same layout as the web), live from the API or simulated demo data. Needs a session. -->
         <activity
             android:name=".HomeActivity"
             android:exported="false" />

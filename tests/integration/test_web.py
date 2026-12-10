@@ -77,37 +77,20 @@ def test_visitor_pages_require_login_and_login_page_does_not():
     assert "Prototype" in login  # labelled as a prototype, not real security
 
 
-def test_auth_sha256_constants_are_correct():
-    # auth.js carries SHA-256 for plain-HTTP test networks, where Web Crypto is unavailable.
-    def primes(n):
-        found = []
-        candidate = 2
-        while len(found) < n:
-            if all(candidate % p for p in found):
-                found.append(candidate)
-            candidate += 1
-        return found
-
-    def iroot(x, k):
-        lo, hi = 0, 1
-        while hi**k <= x:
-            hi *= 2
-        while lo < hi - 1:
-            mid = (lo + hi) // 2
-            lo, hi = (mid, hi) if mid**k <= x else (lo, mid)
-        return lo
-
-    k = [iroot(p << 96, 3) & 0xFFFFFFFF for p in primes(64)]
-    h = [iroot(p << 64, 2) & 0xFFFFFFFF for p in primes(8)]
+def test_auth_uses_the_api_and_keeps_no_passwords():
+    # Accounts live in the API's SQLite store (docs/accounts.md). The browser keeps only the
+    # bearer token and display name, never a password or a password hash.
     js = (WEB_DIR / "auth.js").read_text(encoding="utf-8")
-    k_block = js.split("const K = new Uint32Array([")[1].split("]);")[0]
-    h_block = js.split("const H0 = [")[1].split("];")[0]
-    assert [int(v, 16) for v in re.findall(r"0x[0-9a-f]{8}", k_block)] == k
-    assert [int(v, 16) for v in re.findall(r"0x[0-9a-f]{8}", h_block)] == h
-
-
-def test_auth_does_not_store_plain_passwords():
-    js = (WEB_DIR / "auth.js").read_text(encoding="utf-8")
-    stored = js.split("accounts[key] = {")[1].split("};")[0]
+    assert '"/auth/register"' in js and '"/auth/login"' in js and '"/auth/me"' in js
+    stored = js.split("function saveSession(")[1].split("}")[0]
     assert "password" not in stored
-    assert "hash:" in stored and "salt:" in stored
+    assert "nm.accounts.v1" in js  # old local accounts are removed, not migrated
+
+
+def test_live_page_uses_recommendations_and_keeps_checkins_apart():
+    js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
+    assert "/recommendations?activity=" in js
+    assert "/checkins/summary" in js
+    assert "/api/v1/assessments" not in js
+    assert "not the people estimate" in js
+    assert "not available yet" in js

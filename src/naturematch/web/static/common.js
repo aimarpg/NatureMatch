@@ -39,7 +39,11 @@
 
   NM.fetchJSON = async function (url, options) {
     const response = await fetch(url, Object.assign({ headers: { Accept: "application/json" } }, options));
-    if (!response.ok) throw new Error("HTTP " + response.status);
+    if (!response.ok) {
+      const error = new Error("HTTP " + response.status);
+      error.status = response.status;
+      throw error;
+    }
     return response.json();
   };
 

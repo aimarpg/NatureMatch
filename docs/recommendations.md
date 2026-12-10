@@ -7,6 +7,14 @@ simulated measurements for both candidates. The API scores quiet studying and
 socialising. The other four activities keep their web and NFC IDs and need
 scoring curves before the API can rank places for them.
 
+Since 10 December 2026 the web page (`app.js`, `liveAssess()`) and the Android app
+(`Recommendations.parseLive()`, `HomeActivity`) show this endpoint's result: the place in
+`recommended_place_id` as the top pick (none when no place reaches `minimum_score`), every
+assessment in score order with its reasons and the observation behind each factor, and "not
+available yet" when the API answers 422 for an activity without curves. Both show light and
+noise as raw ADC levels. Access is `unknown` for every API place, so the clients put places under
+"Not known yet" when the visitor switches on a must-have.
+
 ## Run the two-place demo
 
 Start the updated API with the [existing Compose setup](installation.md#local-api-and-influxdb-on-docker-desktop).

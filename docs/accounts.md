@@ -1,86 +1,109 @@
-# Visitor accounts (prototype, stored on the device)
+# Visitor accounts and NFC visit links (prototype, stored by the API)
 
-Status 9 December 2026: written and tested in a browser and on an Android emulator (details
-below). **Prototype only. It is not real security and has no server.**
+Status 10 December 2026: written and tested with automated tests, the web page served by a local
+API, and an Android build with its unit tests. **The app has not been run against the API on a
+phone or emulator**, and nothing has been tested over Tailscale. Prototype for the project's
+test network only.
 
-## Decision and scope change
+## Decisions and scope changes
 
-On 9 December 2026 the team decided that visitors must create an account (name, email and
-password) and log in before they see recommendations, on both the web UI and the Android app.
+- **9 December 2026:** visitors must create an account (name, email, password) and log in
+  before they see recommendations, on the web and in the Android app. This changes the
+  proposal's account-free visitor flow (`Docs/IoTChallenge.pdf`, README, `AGENTS.md`).
+- **10 December 2026:** accounts move from the browser/phone to the API, in SQLite. The app also
+  **links each NFC check-in session to the account**, so the API can count how many *different
+  people* used the check-in. Before, a session was an anonymous 8-byte random code. This is a
+  second privacy scope change: a server now knows which account made which check-in visit, and
+  `AGENTS.md` says to avoid persistent visitor tracking. Public output is totals only (see
+  below). **The rest of the team should approve both changes**, and the proposal text and
+  `AGENTS.md` should be updated if they stay.
 
-This **changes the scope of the proposal**. `Docs/IoTChallenge.pdf`, the README and `AGENTS.md`
-describe an account-free visitor flow. The rest of the team should confirm the change, and the
-proposal text should be updated if it stays.
+Unchanged: the station's reader still receives only the activity and the random session code,
+never the account; check-ins are never added to the people (occupancy) estimate; an anonymous
+exit crossing is never used to end anyone's session.
 
-For now, accounts are a **local prototype**:
+## API endpoints
 
-- No API endpoint and no server. An account exists only in the browser (`localStorage`) or on
-  the phone (`SharedPreferences`) where it was created. An account made on the web does not work
-  in the app, or in another browser.
-- Nothing is sent over the network. The Android app still has no internet permission.
-- Anyone who can open the browser profile or the phone can read or remove these records. Being
-  logged in proves nothing to the station or the API.
-- Accounts are not linked to the people count or to NFC check-ins. The check-in protocol and
-  the reader code have not changed.
+All JSON. Errors use the same English messages as the web and the app.
+
+| Method | Path | Auth | Result |
+|---|---|---|---|
+| POST | `/auth/register` `{name, email, password}` | – | 201 `{token, account{name, email}}`; 422 `{detail, errors{field: message}}`; 409 email taken |
+| POST | `/auth/login` `{email, password}` | – | 200 as above; 401 `Email or password is incorrect.` (same for unknown email) |
+| POST | `/auth/logout` | Bearer | 204, token revoked |
+| GET | `/auth/me` | Bearer | `{name, email}`; 401 when the token is unknown or expired |
+| DELETE | `/auth/me` | Bearer | 204: deletes the account, its tokens and its visit links |
+| POST | `/me/visits` `{session}` | Bearer | links a 16-hex check-in session to the account: 201 new, 200 already yours, 409 another account's, 422 invalid |
+| GET | `/me/visits?station_id=NM-01` | Bearer | your own check-in events |
+| GET | `/stations/{id}/checkins/summary?hours=24` | – | totals only: `checked_in_now`, `visits`, `people` (distinct accounts in the window), `unlinked_visits`, `people_total`, `by_activity` |
+
+`checked_in_now` counts sessions whose last event is an entry less than 4 hours old (the session
+expiry). The summary carries a note that it is not an occupancy estimate.
 
 ## What is stored
 
-| Key | Where | Content |
-|---|---|---|
-| `nm.accounts.v1` | web `localStorage`, app `SharedPreferences` file | per normalised email: name, random 16-byte salt (hex), password hash (hex), iterations, creation time |
-| `nm.session.v1` | same | the logged-in email (web: also the name and login time). Removed on log out |
+API, SQLite file `NM_ACCOUNTS_DB` (Docker: `/data/accounts.sqlite3` on the `accounts-data`
+volume; without the variable, memory only, lost on restart):
 
-The password is never stored. Emails are trimmed and lower-cased before use.
+| Table | Content |
+|---|---|
+| `users` | id, normalised email, name, random salt, PBKDF2-HMAC-SHA256 hash (600 000 iterations, `NM_PASSWORD_ITERATIONS`), creation time |
+| `tokens` | SHA-256 of each bearer token (never the token), user, expiry (30 days) |
+| `visit_links` | check-in session → user, link time. Deleted with the account |
 
-Password hash: PBKDF2-HMAC-SHA256, 100 000 iterations, 16-byte salt, 32-byte key, the same on
-both platforms. The web uses Web Crypto when the page is a secure context (HTTPS or
-`localhost`). On plain HTTP, such as the Pi on a test network, browsers disable Web Crypto, so
-`auth.js` falls back to its own SHA-256/PBKDF2 code. The app computes PBKDF2 with
-`Mac("HmacSHA256")`, because `PBKDF2WithHmacSHA256` needs API 26 and the app supports API 24.
+The check-in events themselves stay in InfluxDB (`nm_checkin`) as before, without the account.
+After an account is deleted, its visits remain as anonymous visits and no longer count as a
+person.
 
-Rules (identical messages on web and app): name required, 60 characters or fewer; email must
-look like `a@b.c`; password at least 8 characters; repeat password must match. A wrong
-password and an unknown email give the same message ("Email or password is incorrect.").
+Clients keep only the session: web `localStorage` key `nm.session.v2` `{token, name, email}`,
+app `SharedPreferences` `nm.session.v2`. The password is never stored on the client. Old local
+accounts (`nm.accounts.v1`, `nm.session.v1`, with password hashes) are deleted on first start.
+The app queues sessions to link (`pending_links` in the check-in preferences) and retries when a
+screen opens; queued links are dropped on log out so they are never linked to another account.
 
-To delete an account: clear the site's data in the browser, or the app's storage in the
-phone's settings.
+To delete an account: "Delete my account" in the page footer (web) or at the bottom of the
+recommendations screen (app).
+
+## Running it
+
+- API with a persistent account file:
+  `NM_ACCOUNTS_DB=data/accounts.sqlite3 uvicorn naturematch.service.api.app:app --port 8000`,
+  or `docker compose -f deploy/docker/compose.yml up --build`. Open `/index.html` (the web is
+  served by the API, so it uses the same origin and needs no API address).
+- Android: the API address is fixed at build time. Put the HTTPS address in
+  `android/local.properties` (git-ignored), for example
+  `naturematch.apiUrl=https://<machine>.<tailnet>.ts.net`. Without it the app is built with the
+  placeholder `https://naturematch-api.example.ts.net` and cannot connect. Android blocks plain
+  HTTP for this app, so serve the API over HTTPS, e.g. with Tailscale Serve on the API host:
+  `tailscale serve --bg 8000` (needs HTTPS certificates enabled for the tailnet). Not yet tried.
+
+## Security limits
+
+Plain HTTP is acceptable only on the isolated test network: tokens and passwords travel in the
+clear. Beyond that, use HTTPS (Tailscale Serve gives HTTPS inside the tailnet). Missing before
+real use: rate limiting of login attempts, password reset, email verification, a privacy notice
+for the stored email and visit links, a retention period for visit links, and the team's
+approval of the scope changes above.
 
 ## Files
 
-- Web: `src/naturematch/web/static/auth.js` (accounts, hash, page guard), `login.html`,
-  `login.js`. `index.html` and `feedback.html` load `auth.js` with `data-require-login`, which
-  sends visitors without a session to `login.html?next=<page>`. `next` accepts only a local
-  `*.html` page name.
-- Android: `Accounts.kt` (`PasswordHash`, `AccountRules`, `AccountStore`), `LoginActivity`
-  (launcher screen), session checks at the start of `HomeActivity` and `MainActivity`.
+- API: `src/naturematch/service/accounts.py` (store, hashing, tokens, links),
+  `service/checkin_summary.py` (totals), `service/api/accounts_routes.py` (endpoints).
+- Web: `src/naturematch/web/static/auth.js` (calls the API, page guard, log out, delete),
+  `login.html`, `login.js`. `index.html` and `feedback.html` load `auth.js` with
+  `data-require-login`.
+- Android: `Api.kt` (HTTP client), `Accounts.kt` (`AccountRules`, `AccountStore`),
+  `VisitLinks.kt`, `LoginActivity`, `HomeActivity` (log out, delete), `CheckinStore`
+  (pending links).
 
-## Checks run (9 December 2026)
+## Checks run (10 December 2026)
 
-- `pytest`: 39 passed, including tests that the visitor pages require login, that the
-  SHA-256 constants in `auth.js` are correct, and that no plain password is stored.
-- Android `AccountsTest`: shared PBKDF2 test vectors, cross-check with the JDK's
-  `PBKDF2WithHmacSHA256`, and the validation messages. All 14 app unit tests passed. Lint
-  reported no new warnings.
-- Web in Chrome on an Android emulator (API 37), over `localhost` (Web Crypto) and plain
-  HTTP to `10.0.2.2` (fallback): the same test vectors gave the same results, and sign up, field
-  errors, log out, wrong password and login with a differently written email all worked. With
-  100 000 iterations the fallback took about 0.2 s in the emulator.
-- App on the same emulator: sign up, field errors, "Hi, name" on Home, session kept after
-  restart, log out, wrong password and login. The stored record contains only the salt and the
-  hash.
-- Not tested: a physical phone, other browsers, the pages served by the real API.
-
-Shared test vectors (in `AccountsTest.kt`, computed with Python `hashlib.pbkdf2_hmac`):
-
-| Password | Salt (hex) | Iterations | Result (hex) |
-|---|---|---|---|
-| `correct horse battery staple` | `00112233445566778899aabbccddeeff` | 1 | `6f2acc6b0076843cde402bb78342374249b2fec22c70d1be502bd0e56113d107` |
-| same | same | 1000 | `dfb233c3b5065575ef404328c881a0cba71b7180f72298a2edc5ea5f3a4c02f9` |
-| `contraseña-€` | `a1b2c3d4e5f60718293a4b5c6d7e8f90` | 100 000 | `5d7cdb409b3fb20af272d5276cc4be8cfecedd1a966b1fb40b4ef533337ceafd` |
-
-## Before real accounts
-
-Real accounts would need a server-side account API over HTTPS (never plain HTTP), password
-hashing on the server, rate limiting, account deletion and password reset, a privacy notice for
-the stored email, and a decision on whether accounts are worth the extra personal data. Keep
-accounts unlinked from occupancy, and do not send raw NFC identifiers to the server.
+- `pytest`: 174 passed, 4 skipped. `tests/integration/test_accounts_api.py` covers register,
+  login, me, logout, identical errors for unknown email and wrong password, no plain passwords or
+  tokens in the database, distinct-people counting without identities in the summary, deletion
+  making visits anonymous, link validation, session expiry and the window, and persistence
+  across a restart.
+- Web against a local API (memory storage, simulated readings): logged in with a server token,
+  "Hi, name" shown, NFC totals shown on the card.
+- Android: `assembleDebug`, 17 unit tests (validation messages, API error bodies, live parsing)
+  and lint passed. Not run on a device or emulator.

@@ -164,6 +164,16 @@
         android:textColor="@color/muted"
         android:textSize="12sp" />
 
+    <!-- Voluntary NFC check-ins: shown apart from the people estimate. -->
+    <TextView
+        android:id="@+id/checkins"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:textColor="@color/muted"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/source"
         android:layout_width="match_parent"

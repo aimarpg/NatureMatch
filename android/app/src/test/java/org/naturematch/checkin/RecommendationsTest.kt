@@ -56,4 +56,80 @@ class RecommendationsTest {
         assertEquals(listOf("stale"), lawn.flaggedQualities)
         assertEquals(120L, appDemo.first { it.id == "NM-01" }.newestAgeSeconds)
     }
+
+    // ---------- live API answers (GET /recommendations) ----------
+
+    private val liveJson = """
+        {"activity":"quiet_studying","demo":false,"recommended_place_id":null,"assessments":[
+          {"place_id":"NM-01","station_id":"NM-01","name":"Campus garden","activity":"quiet_studying",
+           "suitable":false,"score":null,"status":"insufficient_data","accessibility":"unknown",
+           "reasons":["noise: 120 ADC counts (100% fit for the activity)","light: missing"],
+           "measured_at":"2026-12-10T10:00:00Z",
+           "factors":{
+             "noise":{"observation":{"id":"a","station_id":"NM-01","metric":"noise","value":120.0,
+               "unit":"ADC counts","ts":"2026-12-10T10:00:00Z","quality":"ok"},"status":"used","suitability":1.0,"weight":0.45},
+             "light":{"observation":null,"status":"missing","suitability":null,"weight":0.15},
+             "occupancy":{"observation":{"id":"b","station_id":"NM-01","metric":"occupancy","value":3.0,
+               "unit":"people","ts":"2026-12-10T09:00:00.500+00:00","quality":"ok"},"status":"stale","suitability":null,"weight":0.25}
+           }}]}
+    """.trimIndent()
+
+    private val now = Iso.parseMillis("2026-12-10T10:01:00Z")!!
+
+    @Test
+    fun liveAnswerKeepsMissingAndStaleApart() {
+        val rec = Recommendations.parseLive(liveJson, now)
+        assertNull(rec.recommendedId)
+        val item = rec.places.single()
+        assertNull(item.score)
+        assertEquals("insufficient_data", item.status)
+        val place = item.place
+        assertEquals(120.0, place.reading("noise")!!, 0.0)
+        assertNull(place.reading("light"))              // missing stays missing, never zero
+        assertEquals("missing", place.measurements.first { it.metric == "light" }.quality)
+        assertEquals("stale", place.measurements.first { it.metric == "occupancy" }.quality)
+        assertEquals(60L, place.newestAgeSeconds)       // the missing reading has no time
+        assertEquals("ADC counts", place.measurements.first { it.metric == "noise" }.unit)
+        assertTrue(place.access.values.all { it == null })   // access is unknown, not "no"
+    }
+
+    @Test
+    fun liveMustHavesListPlacesAsUnknownInsteadOfRanking() {
+        val rec = Recommendations.parseLive(liveJson, now)
+        val open = Recommendations.assessLive(rec, emptySet())
+        assertEquals(listOf("NM-01"), ids(open.ranked))
+        val filtered = Recommendations.assessLive(rec, setOf("step_free"))
+        assertTrue(filtered.ranked.isEmpty())
+        assertEquals(listOf("step_free"), filtered.unknown.single().needs)
+        assertTrue(filtered.excluded.isEmpty())
+    }
+
+    @Test
+    fun recommendedPlaceGoesFirst() {
+        val two = """
+            {"activity":"socialising","demo":true,"recommended_place_id":"b","assessments":[
+              {"place_id":"a","station_id":"sa","name":"A","score":90,"status":"below_threshold","reasons":[],"factors":{}},
+              {"place_id":"b","station_id":"sb","name":"B","score":80,"status":"suitable","reasons":[],"factors":{}}]}
+        """.trimIndent()
+        val result = Recommendations.assessLive(Recommendations.parseLive(two, now), emptySet())
+        assertEquals(listOf("b", "a"), ids(result.ranked))
+        assertTrue(result.ranked[0].recommended && result.ranked[0].place.example)
+    }
+
+    @Test
+    fun checkinSummaryIsOnlyTotals() {
+        val c = Recommendations.parseSummary(
+            """{"station_id":"NM-01","checked_in_now":2,"visits":5,"people":3,"window_hours":24.0,"people_total":7}"""
+        )
+        assertEquals(CheckinSummary(checkedInNow = 2, people = 3, windowHours = 24), c)
+    }
+
+    @Test
+    fun isoTimestampsFromTheApi() {
+        assertEquals(0L, Iso.parseMillis("1970-01-01T00:00:00Z"))
+        assertEquals(1500L, Iso.parseMillis("1970-01-01T00:00:01.5Z"))
+        assertEquals(1234L, Iso.parseMillis("1970-01-01T00:00:01.234567"))   // no offset: UTC
+        assertEquals(-3_600_000L, Iso.parseMillis("1970-01-01T00:00:00+01:00"))
+        assertNull(Iso.parseMillis("yesterday"))
+    }
 }

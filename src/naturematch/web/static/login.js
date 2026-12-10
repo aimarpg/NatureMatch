@@ -1,4 +1,4 @@
-// Log-in and sign-up page. Accounts are a PROTOTYPE stored in this browser (see auth.js).
+// Log-in and sign-up page. Accounts are stored by the NatureMatch API (see auth.js).
 (function () {
   "use strict";
 
@@ -98,7 +98,7 @@
       }
       window.location.replace(nextPage());
     } catch (error) {
-      showFormError("Something went wrong in this browser (" + error.message + "). Try again.");
+      showFormError("Couldn't " + (mode === "signup" ? "create the account" : "log in") + ": " + error.message + ". Try again.");
     } finally {
       busy = false;
       button.disabled = false;

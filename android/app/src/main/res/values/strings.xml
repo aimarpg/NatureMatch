@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- English, worded like the visitor web UI (src/naturematch/web/static/index.html, app.js). -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">NatureMatch</string>
     <string name="service_description">Voluntary NatureMatch entry and exit registration</string>
     <string name="aid_description">NatureMatch check-in</string>
@@ -24,11 +24,18 @@
     <string name="excluded_title">Doesn\'t meet your must-haves</string>
     <string name="no_places">No place meets every must-have you picked. Check the places with unknown information below, or change your must-haves.</string>
     <string name="load_error">Couldn\'t load the demo data (%1$s).</string>
+    <string name="api_error">Couldn\'t load recommendations from the NatureMatch API (%1$s). Tap here to view simulated demo data.</string>
+    <string name="loading">Loading recommendations…</string>
+    <string name="not_available">Recommendations for %1$s are not available yet. The scoring rules for this activity are still being defined. Try quiet study or socialising.</string>
+    <string name="no_top_pick">No place reaches the score needed for %1$s right now. The ranking below shows how each one compares.</string>
 
     <string name="top_pick_for">Top pick for %1$s</string>
     <string name="score_value">%1$s %2$s</string>
     <string name="demo_score">demo score</string>
     <string name="not_scored">not scored</string>
+    <string name="live_score">score</string>
+    <string name="below_threshold">score · below threshold</string>
+    <string name="not_enough_data">not enough data</string>
     <string name="example_place">Example place</string>
     <string name="station_tag">Station %1$s</string>
     <string name="joined">%1$s · %2$s</string>
@@ -36,7 +43,13 @@
     <string name="why_rank">Why this rank</string>
     <string name="reason_bullet">•  %1$s</string>
     <string name="source_line">Simulated data · %1$s · measured %2$s (%3$s) · %4$s</string>
+    <string name="live_source_line">InfluxDB · %1$s · measured %2$s (%3$s) · %4$s</string>
     <string name="no_readings">No readings yet</string>
+    <string name="checkins_line" tools:ignore="PluralsCandidate">NFC check-ins (voluntary, not the people estimate): %1$d here now · %2$s in the last %3$d h</string>
+    <plurals name="people_count">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
 
     <string name="metric_people">People (est.)</string>
     <string name="metric_people_sub">Estimate · one entrance</string>
@@ -46,6 +59,9 @@
     <string name="metric_noise_short">noise</string>
     <string name="metric_light">Light</string>
     <string name="metric_light_sub">Approximate</string>
+    <string name="metric_light_raw">Light (relative)</string>
+    <string name="metric_light_raw_sub">Raw sensor level · not lux</string>
+    <string name="not_used">%1$s · not used</string>
     <string name="metric_light_short">light</string>
     <string name="metric_temp">Temperature</string>
     <string name="metric_temp_short">temp</string>
@@ -85,7 +101,7 @@
     <string name="checkin_card_detail">Choose your activity and tap your phone on the reader at the entrance. It is voluntary.</string>
 
     <string name="about_data_title">About this data</string>
-    <string name="about_data">These are simulated demo readings, not measurements. Scores are hand-written demo values.\nPeople counts are estimates from one monitored entrance. They are not a whole-area count.\nNoise is a relative level from an uncalibrated sensor, not a dB measurement. Busy does not mean noisy.\nA recorded table or bench does not mean one is free when you arrive.</string>
+    <string name="about_data">Live readings are the latest points stored in InfluxDB for each station, scored by the NatureMatch API. In demo mode they are simulated readings with hand-written demo scores.\nLight and noise are raw sensor levels, not lux or dB.\nPeople counts are estimates from one monitored entrance. They are not a whole-area count.\nNoise is a relative level from an uncalibrated sensor, not a dB measurement. Busy does not mean noisy.\nA recorded table or bench does not mean one is free when you arrive.</string>
 
     <!-- Check-in screen -->
     <string name="back">Back</string>
@@ -118,7 +134,7 @@
     <string name="nfc_off_detail">The entrance reader needs your phone\'s NFC turned on.</string>
     <string name="open_nfc_settings">Open NFC settings</string>
 
-    <string name="privacy">Taking part is voluntary. The app has no internet access. Your account stays on this phone and is never sent to the reader, and the app does not use your phone\'s identifier. It only sends the reader your activity and a random code for this visit, which is deleted when you leave or when it expires. Your check-in is not added to the people count.</string>
+    <string name="privacy">Taking part is voluntary. The reader only receives your activity and a random code for this visit; your account is never sent to it, and the app does not use your phone\'s identifier. The app also links that random code to your account on the NatureMatch server, so it can count how many different people checked in. Only totals are shown. The code is forgotten on the phone when you leave or when it expires. Your check-in is not added to the people count. Deleting your account removes these links.</string>
 
     <!-- Labels and titles match NM.ACTIVITIES in src/naturematch/web/static/common.js. -->
     <string name="act_quiet_studying">Quiet study</string>
@@ -134,8 +150,8 @@
     <string name="title_relaxing">relaxing</string>
     <string name="title_family_play">family play</string>
 
-    <!-- Accounts (prototype, see docs/accounts.md). Same wording as login.html / auth.js. -->
-    <string name="accounts_badge">Prototype accounts</string>
+    <!-- Accounts on the NatureMatch API (see docs/accounts.md). Same wording as login.html / auth.js. -->
+    <string name="accounts_badge">Prototype · test network</string>
     <string name="log_in">Log in</string>
     <string name="sign_up">Sign up</string>
     <string name="welcome_back">Welcome back</string>
@@ -154,9 +170,17 @@
     <string name="create_an_account">Create an account</string>
     <string name="have_account">Already have an account?</string>
     <string name="login_failed">Something went wrong on this phone (%1$s). Try again.</string>
-    <string name="accounts_notice">Prototype: your account is stored only on this phone, with the password hashed. There is no server yet, so it works on this device only and is not real security.</string>
+    <string name="network_error">Couldn\'t reach the NatureMatch server (%1$s). Check that you are connected to the test network and try again.</string>
+    <string name="server_error">The NatureMatch server couldn\'t do this (%1$s). Try again.</string>
+    <string name="accounts_notice">Prototype on the project\'s test network: your account is stored on the NatureMatch server, with the password hashed. The phone keeps only a sign-in token.</string>
     <string name="about_account_title">About your account</string>
-    <string name="about_account">We ask for your name, email and a password. They stay on this phone and are not sent anywhere.\nYour account is not linked to the people count or to check-ins at the entrance.\nTo delete your account, clear this app\'s storage in the phone settings.</string>
+    <string name="about_account">We ask for your name, email and a password. They are stored on the NatureMatch server; the password only as a hash.\nYour NFC check-ins are linked to your account so the server can count how many different people used them. Only totals are shown, never who checked in. Your account is not linked to the people count.\nYou can delete your account and these links from the recommendations screen.</string>
+    <string name="about_account_home">Your account and the check-ins linked to it are stored on the NatureMatch server. Only totals are shown to others. You can delete them at any time.</string>
+    <string name="delete_account">Delete my account</string>
+    <string name="delete_account_title">Delete your account?</string>
+    <string name="delete_account_text">This deletes your account from the NatureMatch server. Check-ins you made stay only as anonymous visits and no longer count you as a person.</string>
+    <string name="delete">Delete</string>
+    <string name="delete_failed">Couldn\'t delete the account (%1$s). Try again when you are connected.</string>
     <string name="hello_name">Hi, %1$s</string>
     <string name="log_out">Log out</string>
 </resources>

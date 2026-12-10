@@ -39,6 +39,12 @@ def test_openapi_documents_the_supported_routes(c):
         "/stations/{station_id}/crossings",
         "/checkins",
         "/stations/{station_id}/checkins",
+        "/stations/{station_id}/checkins/summary",
+        "/auth/register",
+        "/auth/login",
+        "/auth/logout",
+        "/auth/me",
+        "/me/visits",
     }
 
     for path in ("/observations", "/batches", "/checkins"):

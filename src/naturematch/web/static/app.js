@@ -1,4 +1,6 @@
-// Visitor recommendations page. Expected API contract: docs/api/README.md.
+// Visitor recommendations page.
+// Live: GET /recommendations?activity=… (scored from the latest InfluxDB readings) and
+// GET /stations/{id}/checkins/summary (voluntary NFC totals). Demo (?demo=1): local fixture.
 (function () {
   "use strict";
 
@@ -9,7 +11,9 @@
 
   const state = {
     activity: "quiet_studying",
-    needs: { step_free: true, tables: false, benches: false },
+    // The API has no surveyed access data yet, so live mode starts with no must-haves:
+    // switching one on moves places to "Not known yet" instead of guessing.
+    needs: { step_free: window.NM.isDemo, tables: false, benches: false },
   };
   let requestSeq = 0;
   let timer = null;
@@ -51,9 +55,79 @@
       demoData = demoData || (await window.NM.loadDemo());
       return demoAssess(demoData);
     }
-    const query = new URLSearchParams({ activity: state.activity });
-    for (const [need, on] of Object.entries(state.needs)) query.set(need, String(on));
-    return window.NM.fetchJSON("/api/v1/assessments?" + query.toString());
+    const activity = state.activity;
+    let recommendation;
+    try {
+      recommendation = await window.NM.fetchJSON("/recommendations?activity=" + encodeURIComponent(activity));
+    } catch (error) {
+      // 422: the API has no scoring rules for this activity yet.
+      if (error.status === 422) return { activity: activity, generated_at: new Date().toISOString(), unavailable: true };
+      throw error;
+    }
+    const stations = Array.from(new Set(recommendation.assessments.map((a) => a.station_id)));
+    const summaries = {};
+    await Promise.all(
+      stations.map(async (station) => {
+        try {
+          summaries[station] = await window.NM.fetchJSON("/stations/" + encodeURIComponent(station) + "/checkins/summary");
+        } catch (_) {
+          summaries[station] = null; // NFC totals are optional; never block the ranking.
+        }
+      })
+    );
+    return liveAssess(recommendation, summaries);
+  }
+
+  const FACTOR_QUALITY = { used: "ok", simulated: "simulated" };
+
+  // Maps the API's PlaceAssessments into the shape the page renders. Access is unknown in the
+  // API, so any must-have that is switched on puts the place under "Not known yet".
+  function liveAssess(rec, summaries) {
+    const ranked = [];
+    const unknown = [];
+    const wanted = Object.keys(state.needs).filter((need) => state.needs[need]);
+    const ordered = rec.assessments.slice();
+    const winner = ordered.findIndex((a) => a.place_id === rec.recommended_place_id);
+    if (winner > 0) ordered.unshift(ordered.splice(winner, 1)[0]);
+    for (const a of ordered) {
+      if (wanted.length) {
+        unknown.push({ place_id: a.place_id, name: a.name, example: rec.demo, unknown: wanted });
+        continue;
+      }
+      ranked.push({
+        place_id: a.place_id,
+        station_id: a.station_id,
+        name: a.name,
+        example: rec.demo,
+        score: a.score,
+        score_kind: "score",
+        status: a.status,
+        recommended: a.place_id === rec.recommended_place_id,
+        reasons: a.reasons || [],
+        facilities: { tables: null, benches: null },
+        checkins: summaries[a.station_id] || null,
+        measurements: Object.entries(a.factors || {}).map(([metric, factor]) => {
+          const o = factor.observation || {};
+          return {
+            station_id: a.station_id,
+            metric: metric,
+            value: o.value === undefined ? null : o.value,
+            unit: o.unit || null,
+            ts: o.ts || null,
+            quality: factor.observation ? FACTOR_QUALITY[factor.status] || factor.status : "missing",
+          };
+        }),
+      });
+    }
+    return {
+      activity: rec.activity,
+      generated_at: new Date().toISOString(),
+      recommended_place_id: rec.recommended_place_id,
+      limitations: rec.limitations || [],
+      ranked: ranked,
+      unknown: unknown,
+      excluded: [],
+    };
   }
 
   // Demo only: applies must-haves, then ranks by the fixture's demo scores.
@@ -120,8 +194,13 @@
     const hum = valueOf(by.humidity);
     return [
       { label: "People (est.)", short: "people", value: occ === null ? null : String(Math.round(occ)), sub: "Estimate · one entrance" },
-      { label: "Noise (relative)", short: "noise", value: noise === null ? null : String(Math.round(noise)), sub: "Raw level · uncalibrated" },
-      { label: "Light", short: "light", value: light === null ? null : Math.round(light).toLocaleString() + " lx", sub: "Approximate" },
+      { label: "Noise (relative)", short: "noise", value: noise === null ? null : String(Math.round(noise)), sub: rawSub(by.noise, "Raw level · uncalibrated") },
+      {
+        label: by.light && by.light.unit === "lx" ? "Light" : "Light (relative)",
+        short: "light",
+        value: light === null ? null : Math.round(light).toLocaleString() + (by.light.unit === "lx" ? " lx" : ""),
+        sub: rawSub(by.light, by.light && by.light.unit === "lx" ? "Approximate" : "Raw sensor level · not lux"),
+      },
       {
         label: "Temperature",
         short: "temp",
@@ -129,6 +208,14 @@
         sub: hum === null ? "Humidity: no reading" : Math.round(hum) + "% humidity",
       },
     ];
+  }
+
+  // Raw ADC readings (0–4095) are relative levels: say so, and flag readings that were not used.
+  function rawSub(m, text) {
+    if (m && m.quality && !["ok", "simulated", "experimental", "missing"].includes(m.quality)) {
+      return (QUALITY_WORDS[m.quality] || m.quality.replace(/_/g, " ")) + " · not used";
+    }
+    return text;
   }
 
   function latestTime(measurements) {
@@ -167,7 +254,9 @@
   }
 
   function scoreCaption(place) {
+    if (place.status === "insufficient_data") return "not enough data";
     if (place.score === null || place.score === undefined) return "not scored";
+    if (place.status === "below_threshold") return "score · below threshold";
     return place.score_kind === "demo" ? "demo score" : "score";
   }
 
@@ -199,7 +288,7 @@
 
     const reasons = place.reasons || [];
     const foot = latest
-      ? "InfluxDB · " + place.place_id + " · measured " + window.NM.clock(latest) + " (" + window.NM.ago(latest) + ") · " +
+      ? "InfluxDB · " + (place.station_id || place.place_id) + " · measured " + window.NM.clock(latest) + " (" + window.NM.ago(latest) + ") · " +
         (qualities.map((q) => QUALITY_WORDS[q] || q).join(", ") || "ok")
       : "No readings in InfluxDB yet";
 
@@ -236,7 +325,22 @@
             el("ul", null, reasons.map((r) => el("li", { text: r })))
           )
         : null,
-      el("div", { class: "card-foot" }, el("span", { text: facilityText(place.facilities) }), el("span", { text: foot }))
+      el(
+        "div",
+        { class: "card-foot" },
+        el("span", { text: facilityText(place.facilities) }),
+        place.checkins ? el("span", { text: checkinText(place.checkins) }) : null,
+        el("span", { text: foot })
+      )
+    );
+  }
+
+  // Voluntary NFC totals, kept apart from the people estimate. No identities, only counts.
+  function checkinText(c) {
+    return (
+      "NFC check-ins (voluntary, not the people estimate): " +
+      c.checked_in_now + " here now · " +
+      c.people + (c.people === 1 ? " person" : " people") + " in the last " + c.window_hours + " h"
     );
   }
 
@@ -292,11 +396,32 @@
     const activity = ACTIVITIES[data.activity] || { title: data.activity };
     const ranked = data.ranked || [];
 
+    if (data.unavailable) {
+      $("results-h").textContent = "Places for " + activity.title;
+      $("updated").textContent = "";
+      renderTop(null);
+      $("ranked").replaceChildren(
+        el("div", {
+          class: "empty",
+          text: "Recommendations for " + activity.title + " are not available yet. The scoring rules for this activity are still being defined. Try quiet study or socialising.",
+        })
+      );
+      renderMini("unknown", "unknown-section", [], "unknown");
+      renderMini("excluded", "excluded-section", [], "excluded");
+      hasRendered = true;
+      return;
+    }
+
     $("results-h").textContent = ranked.length + (ranked.length === 1 ? " place" : " places") + " for " + activity.title;
     const generated = data.generated_at ? new Date(data.generated_at) : null;
     $("updated").textContent = generated && !isNaN(generated) ? "Updated " + window.NM.clock(generated) : "";
 
-    renderTop(ranked[0], activity.title);
+    // Live data: only a place that reaches the activity threshold becomes the top pick.
+    const top = "recommended_place_id" in data ? ranked.find((p) => p.recommended) : ranked[0];
+    renderTop(top, activity.title);
+    if ("recommended_place_id" in data && ranked.length && !top) {
+      setStatus("No place reaches the score needed for " + activity.title + " right now. The ranking below shows how each one compares.");
+    }
     $("ranked").replaceChildren(
       ...(ranked.length
         ? ranked.map(renderCard)

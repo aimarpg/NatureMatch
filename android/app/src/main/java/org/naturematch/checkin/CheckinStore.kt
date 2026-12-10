@@ -11,8 +11,10 @@ data class ActiveSession(val session: String, val activity: String, val sinceMil
 data class Prepared(val event: Byte, val activity: String, val session: String, val atMillis: Long)
 
 /**
- * Local state only, in private SharedPreferences. Nothing identifies the person or the
- * phone: the session is 8 random bytes made for one visit and forgotten after it.
+ * Local state in private SharedPreferences. The session is 8 random bytes made for one visit and
+ * forgotten after it; the reader never receives the account. Separately, the app links each new
+ * session to the visitor's account on the API (VisitLinks) so the API can count distinct people
+ * who checked in. Sessions waiting for that link are kept here until the API confirms it.
  */
 class CheckinStore(context: Context) {
     private val prefs: SharedPreferences =
@@ -44,7 +46,21 @@ class CheckinStore(context: Context) {
         require(Protocol.ACTIVITY_CODES.containsKey(activity)) { "unknown activity" }
         if (active() != null) return
         val bytes = ByteArray(Protocol.SESSION_BYTES).also { SecureRandom().nextBytes(it) }
-        savePrepared(Protocol.EVENT_IN, activity, Protocol.toHex(bytes))
+        val session = Protocol.toHex(bytes)
+        savePrepared(Protocol.EVENT_IN, activity, session)
+        prefs.edit().putStringSet(K_PENDING_LINKS, pendingLinks() + session).apply()
+    }
+
+    /** Sessions not yet linked to the account on the API. */
+    fun pendingLinks(): Set<String> = prefs.getStringSet(K_PENDING_LINKS, emptySet()).orEmpty().toSet()
+
+    fun linkDone(session: String) {
+        prefs.edit().putStringSet(K_PENDING_LINKS, pendingLinks() - session).apply()
+    }
+
+    /** On log out or account deletion: never link old sessions to the next account. */
+    fun dropPendingLinks() {
+        prefs.edit().remove(K_PENDING_LINKS).apply()
     }
 
     fun prepareExit() {
@@ -104,6 +120,7 @@ class CheckinStore(context: Context) {
         private const val K_P_ACTIVITY = "prepared_activity"
         private const val K_P_SESSION = "prepared_session"
         private const val K_P_AT = "prepared_at"
+        private const val K_PENDING_LINKS = "pending_links"
         const val K_DONE_EVENT = "done_event"
         const val K_DONE_AT = "done_at"
     }

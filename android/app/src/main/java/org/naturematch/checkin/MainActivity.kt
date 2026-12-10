@@ -102,7 +102,10 @@ class MainActivity : AppCompatActivity() {
                 store.prepareExit()
             } else {
                 val chosen = activities.findViewById<Chip>(activities.checkedChipId)
-                (chosen?.tag as? String)?.let { store.prepareEntry(it) }
+                (chosen?.tag as? String)?.let {
+                    store.prepareEntry(it)
+                    VisitLinks.flush(this)   // link this visit to the account, for the NFC people count
+                }
             }
             render()
         }

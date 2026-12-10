@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.chip.Chip
@@ -15,22 +16,41 @@ import com.google.android.material.chip.ChipGroup
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import java.text.DateFormat
+import java.io.IOException
+import java.net.URLEncoder
 import java.text.NumberFormat
 import java.util.Date
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 /**
  * Visitor recommendations, laid out like the web page (index.html + render() in app.js).
  *
- * Shows SIMULATED demo data only (the web's demo-data.json, bundled). The app has no internet
- * permission, so it does not read the API or InfluxDB yet. Choices are kept only while the
- * screen is open; nothing is saved or sent. Needs a logged-in visitor (LoginActivity).
+ * Live (default): GET /recommendations from the NatureMatch API, which scores the latest InfluxDB
+ * readings for the chosen activity, plus the voluntary NFC totals per station. Activities the API
+ * cannot score yet show "not available yet". If the API can't be reached, the visitor can switch
+ * to SIMULATED demo data (the web's demo-data.json, bundled), clearly badged.
+ * Activity and must-haves are kept only while the screen is open; they are not sent.
+ * Needs a logged-in visitor (LoginActivity).
  */
 class HomeActivity : AppCompatActivity() {
 
-    private var places: List<Place> = emptyList()
+    private lateinit var accounts: AccountStore
+    private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+
+    private var demo = false
+    private var places: List<Place> = emptyList()   // demo data
+    private var live: LiveRecommendation? = null
+    private var liveUnavailable = false              // the API has no rules for this activity
+    private var summaries: Map<String, CheckinSummary?> = emptyMap()
+    private var loadedAt = 0L
+    private var loadSeq = 0
     private var activity = "quiet_studying"
-    private val needs = linkedSetOf("step_free")
+    // The API has no surveyed access data yet, so live mode starts with no must-haves.
+    private val needs = linkedSetOf<String>()
+
+    private lateinit var noTop: TextView
 
     private lateinit var activities: ChipGroup
     private lateinit var status: TextView
@@ -53,19 +73,19 @@ class HomeActivity : AppCompatActivity() {
         "family_play" to (R.string.act_family_play to R.string.title_family_play),
     )
 
-    // Web refreshes every minute; here that keeps the "updated" and "min ago" texts current.
+    // Like the web: reload live data every minute (demo: keep the "min ago" texts current).
     private val ticker = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
-            render()
+            if (demo) render() else load()
             ticker.postDelayed(this, REFRESH_MS)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Accounts are required (prototype, docs/accounts.md): no session, back to log in.
-        val accounts = AccountStore(this)
+        // Accounts are required (docs/accounts.md): no session, back to log in.
+        accounts = AccountStore(this)
         val session = accounts.current()
         if (session == null) {
             LoginActivity.start(this)
@@ -75,18 +95,30 @@ class HomeActivity : AppCompatActivity() {
         setContentView(R.layout.activity_home)
         findViewById<TextView>(R.id.account_name).text = getString(R.string.hello_name, session.name)
         findViewById<View>(R.id.log_out).setOnClickListener {
-            accounts.logout()
+            CheckinStore(this).dropPendingLinks()
+            val store = accounts
+            worker.execute { store.logout() }
             LoginActivity.start(this)
             finish()
+        }
+        findViewById<View>(R.id.delete_account).setOnClickListener { confirmDelete() }
+
+        // The saved token may have been logged out or deleted on the server.
+        worker.execute {
+            if (!accounts.stillValid()) runOnUiThread {
+                if (!isFinishing) { LoginActivity.start(this); finish() }
+            }
         }
 
         savedInstanceState?.let { state ->
             activity = state.getString(K_ACTIVITY, activity)
+            demo = state.getBoolean(K_DEMO, false)
             state.getStringArrayList(K_NEEDS)?.let { needs.clear(); needs.addAll(it) }
         }
 
         activities = findViewById(R.id.activities)
         status = findViewById(R.id.status)
+        noTop = findViewById(R.id.no_top)
         top = findViewById(R.id.top)
         resultsHeading = findViewById(R.id.results_h)
         updated = findViewById(R.id.updated)
@@ -108,7 +140,7 @@ class HomeActivity : AppCompatActivity() {
             val chosen = checked.firstOrNull()?.let { group.findViewById<Chip>(it)?.tag as? String }
             if (chosen != null && chosen != activity) {
                 activity = chosen
-                render()
+                if (demo) render() else load()
             }
         }
 
@@ -120,17 +152,20 @@ class HomeActivity : AppCompatActivity() {
             startActivity(Intent(this, MainActivity::class.java))
         }
 
-        places = try {
-            assets.open(DEMO_FILE).bufferedReader().use { Recommendations.parse(it.readText()) }
-        } catch (e: Exception) {
-            showError(e.message ?: e.javaClass.simpleName)
-            emptyList()
-        }
+        status.setOnClickListener { if (!demo) startDemo(restoring = false) }
+        if (demo) startDemo(restoring = true)
     }
 
     override fun onResume() {
         super.onResume()
-        if (!isFinishing && places.isNotEmpty()) ticker.post(tick)
+        if (isFinishing) return
+        VisitLinks.flush(this)   // check-in sessions still waiting to be linked to the account
+        ticker.post(tick)
+    }
+
+    override fun onDestroy() {
+        worker.shutdownNow()
+        super.onDestroy()
     }
 
     override fun onPause() {
@@ -141,6 +176,7 @@ class HomeActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(K_ACTIVITY, activity)
+        outState.putBoolean(K_DEMO, demo)
         outState.putStringArrayList(K_NEEDS, ArrayList(needs))
     }
 
@@ -153,19 +189,125 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
+    // ---------- data (getAssessment() in app.js) ----------
+
+    private fun startDemo(restoring: Boolean) {
+        demo = true
+        live = null
+        if (!restoring) needs.add("step_free")   // demo places have surveyed access, like the web demo
+        findViewById<MaterialSwitch>(R.id.need_step_free).isChecked = "step_free" in needs
+        findViewById<View>(R.id.mode_badge).visibility = View.VISIBLE
+        places = try {
+            assets.open(DEMO_FILE).bufferedReader().use { Recommendations.parse(it.readText()) }
+        } catch (e: Exception) {
+            showError(getString(R.string.load_error, e.message ?: e.javaClass.simpleName))
+            emptyList()
+        }
+        render()
+    }
+
+    private fun load() {
+        val seq = ++loadSeq
+        val wanted = activity
+        if (live == null && !liveUnavailable) {
+            status.setText(R.string.loading)
+            status.visibility = View.VISIBLE
+        }
+        worker.execute {
+            val outcome: Runnable = try {
+                val now = System.currentTimeMillis()
+                val rec = try {
+                    Recommendations.parseLive(Api.get("/recommendations?activity=" + URLEncoder.encode(wanted, "UTF-8")), now)
+                } catch (e: Api.HttpError) {
+                    if (e.code != 422) throw e
+                    null   // 422: no scoring rules for this activity yet
+                }
+                val counts = rec?.places?.map { it.place.stationId }?.distinct()?.associateWith { station ->
+                    try {
+                        Recommendations.parseSummary(Api.get("/stations/" + URLEncoder.encode(station, "UTF-8") + "/checkins/summary"))
+                    } catch (_: Exception) {
+                        null   // NFC totals are optional; never block the ranking
+                    }
+                }.orEmpty()
+                Runnable {
+                    live = rec
+                    liveUnavailable = rec == null
+                    summaries = counts
+                    loadedAt = now
+                    render()
+                }
+            } catch (e: Exception) {
+                val reason = if (e is Api.HttpError) "HTTP ${e.code}" else if (e is IOException) Api.baseUrl else e.javaClass.simpleName
+                Runnable { showError(getString(R.string.api_error, reason)) }
+            }
+            runOnUiThread { if (seq == loadSeq && !demo && !isFinishing) outcome.run() }
+        }
+    }
+
+    private fun confirmDelete() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.delete_account_title)
+            .setMessage(R.string.delete_account_text)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.delete) { _, _ ->
+                worker.execute {
+                    val error = try {
+                        accounts.deleteAccount()
+                        null
+                    } catch (e: Exception) {
+                        if (e is Api.HttpError) "HTTP ${e.code}" else Api.baseUrl
+                    }
+                    runOnUiThread {
+                        if (error == null) {
+                            CheckinStore(this).dropPendingLinks()
+                            LoginActivity.start(this)
+                            finish()
+                        } else {
+                            AlertDialog.Builder(this).setMessage(getString(R.string.delete_failed, error))
+                                .setPositiveButton(android.R.string.ok, null).show()
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
     // ---------- rendering (render() in app.js) ----------
 
     private fun render() {
-        if (places.isEmpty()) return
-        val result = Recommendations.assess(places, activity, needs)
         val title = getString(activityText[activity]?.second ?: R.string.title_quiet_studying)
         val now = System.currentTimeMillis()
+        noTop.visibility = View.GONE
+
+        if (!demo && liveUnavailable) {
+            status.visibility = View.GONE
+            resultsHeading.setText(R.string.places)
+            updated.text = getString(R.string.updated_at, clock(loadedAt))
+            top.visibility = View.GONE
+            ranked.removeAllViews()
+            val empty = layoutInflater.inflate(R.layout.item_empty, ranked, false) as TextView
+            empty.text = getString(R.string.not_available, title)
+            ranked.addView(empty)
+            unknownSection.visibility = View.GONE
+            excludedSection.visibility = View.GONE
+            return
+        }
+        val result = when {
+            demo -> if (places.isEmpty()) return else Recommendations.assess(places, activity, needs)
+            else -> live?.let { Recommendations.assessLive(it, needs) } ?: return
+        }
 
         status.visibility = View.GONE
         resultsHeading.text = resources.getQuantityString(R.plurals.places_for, result.ranked.size, result.ranked.size, title)
-        updated.text = getString(R.string.updated_at, clock(now))
+        updated.text = getString(R.string.updated_at, clock(if (demo) now else loadedAt))
 
-        renderTop(result.ranked.firstOrNull(), title)
+        // Live: only a place that reaches the activity threshold is a top pick.
+        val pick = if (result.live) result.ranked.firstOrNull { it.recommended } else result.ranked.firstOrNull()
+        renderTop(pick, title)
+        if (result.live && pick == null && result.ranked.isNotEmpty()) {
+            noTop.text = getString(R.string.no_top_pick, title)
+            noTop.visibility = View.VISIBLE
+        }
         ranked.removeAllViews()
         if (result.ranked.isEmpty()) {
             layoutInflater.inflate(R.layout.item_empty, ranked, true)
@@ -236,11 +378,22 @@ class HomeActivity : AppCompatActivity() {
         view.findViewById<View>(R.id.why).visibility = if (item.reasons.isEmpty()) View.GONE else View.VISIBLE
 
         view.findViewById<TextView>(R.id.facilities).text = facilityText(place)
+        summaries[place.stationId]?.takeIf { !demo }?.let { c ->
+            view.findViewById<TextView>(R.id.checkins).apply {
+                text = getString(R.string.checkins_line, c.checkedInNow,
+                    resources.getQuantityString(R.plurals.people_count, c.people, c.people), c.windowHours)
+                visibility = View.VISIBLE
+            }
+        }
         view.findViewById<TextView>(R.id.source).text = if (newest == null) {
             getString(R.string.no_readings)
         } else {
             val qualities = place.flaggedQualities.joinToString(", ") { qualityWord(it) }.ifEmpty { qualityWord("ok") }
-            getString(R.string.source_line, place.id, clock(now - newest * 1000), ago(newest), qualities)
+            // Ages are measured when the data was loaded (demo: when the screen renders).
+            val measuredAt = (if (demo) now else loadedAt) - newest * 1000
+            val age = ((now - measuredAt) / 1000).coerceAtLeast(0)
+            getString(if (demo) R.string.source_line else R.string.live_source_line,
+                place.stationId, clock(measuredAt), ago(age), qualities)
         }
         return view
     }
@@ -286,8 +439,9 @@ class HomeActivity : AppCompatActivity() {
         section.visibility = if (items.isEmpty()) View.GONE else View.VISIBLE
     }
 
-    private fun showError(reason: String) {
-        status.text = getString(R.string.load_error, reason)
+    private fun showError(message: String) {
+        status.text = message
+        noTop.visibility = View.GONE
         status.visibility = View.VISIBLE
         top.visibility = View.GONE
         ranked.removeAllViews()
@@ -301,7 +455,15 @@ class HomeActivity : AppCompatActivity() {
 
     private data class Tile(val label: String, val short: String, val value: String?, val sub: String)
 
+    /** Readings the API did not use (stale, invalid, wrong unit…) say so instead of the usual hint. */
+    private fun sub(place: Place, metric: String, normal: String): String {
+        val quality = place.measurements.firstOrNull { it.metric == metric }?.quality
+        return if (quality == null || quality in setOf("ok", "simulated", "experimental", "missing")) normal
+        else getString(R.string.not_used, qualityWord(quality))
+    }
+
     private fun tiles(place: Place): List<Tile> {
+        val lightUnit = place.measurements.firstOrNull { it.metric == "light" }?.unit
         val occupancy = place.reading("occupancy")
         val noise = place.reading("noise")
         val light = place.reading("light")
@@ -311,10 +473,17 @@ class HomeActivity : AppCompatActivity() {
             Tile(getString(R.string.metric_people), getString(R.string.metric_people_short),
                 occupancy?.roundToInt()?.toString(), getString(R.string.metric_people_sub)),
             Tile(getString(R.string.metric_noise), getString(R.string.metric_noise_short),
-                noise?.roundToInt()?.toString(), getString(R.string.metric_noise_sub)),
-            Tile(getString(R.string.metric_light), getString(R.string.metric_light_short),
-                light?.let { getString(R.string.lux_value, NumberFormat.getIntegerInstance().format(it.roundToInt())) },
-                getString(R.string.metric_light_sub)),
+                noise?.roundToInt()?.toString(), sub(place, "noise", getString(R.string.metric_noise_sub))),
+            // Live light is a raw ADC level (0–4095), not lux: only the demo file uses lx.
+            if (lightUnit == "lx") {
+                Tile(getString(R.string.metric_light), getString(R.string.metric_light_short),
+                    light?.let { getString(R.string.lux_value, NumberFormat.getIntegerInstance().format(it.roundToInt())) },
+                    getString(R.string.metric_light_sub))
+            } else {
+                Tile(getString(R.string.metric_light_raw), getString(R.string.metric_light_short),
+                    light?.let { NumberFormat.getIntegerInstance().format(it.roundToInt()) },
+                    sub(place, "light", getString(R.string.metric_light_raw_sub)))
+            },
             Tile(getString(R.string.metric_temp), getString(R.string.metric_temp_short),
                 temperature?.let { getString(R.string.celsius_value, it) },
                 humidity?.let { getString(R.string.humidity_value, it.roundToInt()) } ?: getString(R.string.humidity_missing)),
@@ -323,12 +492,19 @@ class HomeActivity : AppCompatActivity() {
 
     private fun scoreText(item: RankedPlace): String = item.score?.roundToInt()?.toString() ?: "—"
 
-    // Every score in the demo file is a hand-written demo value (score_kind "demo" in app.js).
-    private fun scoreCaption(item: RankedPlace): String =
-        getString(if (item.score == null) R.string.not_scored else R.string.demo_score)
+    // Demo scores are hand-written values (score_kind "demo" in app.js); live ones come from the API.
+    private fun scoreCaption(item: RankedPlace): String = getString(
+        when {
+            item.status == "insufficient_data" -> R.string.not_enough_data
+            item.score == null -> R.string.not_scored
+            item.status == null -> R.string.demo_score
+            item.status == "below_threshold" -> R.string.below_threshold
+            else -> R.string.live_score
+        }
+    )
 
     private fun placeTag(place: Place): String =
-        if (place.example) getString(R.string.example_place) else getString(R.string.station_tag, place.id)
+        if (place.example) getString(R.string.example_place) else getString(R.string.station_tag, place.stationId)
 
     private fun styleTag(view: TextView, place: Place) {
         view.text = placeTag(place)
@@ -381,5 +557,6 @@ class HomeActivity : AppCompatActivity() {
         const val REFRESH_MS = 60_000L
         const val K_ACTIVITY = "activity"
         const val K_NEEDS = "needs"
+        const val K_DEMO = "demo"
     }
 }
