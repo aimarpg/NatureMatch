@@ -234,3 +234,140 @@ def test_checkins_never_touch_occupancy():
     t.handle(msg("out"), T0 + timedelta(minutes=1))
     assert occupancy.count == 10
     assert not hasattr(t, "occupancy")
+
+
+# ---------- LCD feedback (fake screen and clock: no hardware) ----------
+
+class FakeScreen:
+    def __init__(self, fail: bool = False):
+        self.fail = fail
+        self.shown: list[tuple[str, str]] = []
+        self.closed = False
+
+    def write(self, line1, line2=""):
+        if self.fail:
+            raise OSError("I2C write failed")
+        self.shown.append((line1, line2))
+
+    def close(self):
+        self.closed = True
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 100.0
+
+    def __call__(self):
+        return self.now
+
+
+def make_station(tmp_path, screen=None, clock=None):
+    from naturematch.station.checkin.__main__ import Station
+    from naturematch.station.checkin.display import CheckinDisplay
+
+    screen = screen or FakeScreen()
+    display = CheckinDisplay(screen, hold_s=5, clock=clock or FakeClock())
+    return Station(SessionTracker("NM-01"), tmp_path / "checkins.jsonl", display), screen
+
+
+def test_lcd_welcome_on_entry_goodbye_on_exit_then_idle(tmp_path):
+    from naturematch.station.checkin import display as d
+
+    clock = FakeClock()
+    station, screen = make_station(tmp_path, clock=clock)
+    assert station.display.lines == d.IDLE
+    station.record(msg("in"))
+    assert station.display.lines == d.WELCOME
+    assert screen.shown[-1][0] == "    Welcome!    "
+    clock.now += d.rotation_s(d.WELCOME) - 0.1
+    station.refresh_display()
+    assert station.display.lines == d.WELCOME
+    clock.now += 0.2
+    station.refresh_display()
+    assert station.display.lines == d.IDLE
+    station.record(msg("out"))
+    assert station.display.lines == d.GOODBYE
+    assert screen.shown[-1][0] == "    Goodbye!    "
+    assert (tmp_path / "checkins.jsonl").read_text().count("\n") == 2
+
+
+def test_lcd_message_stays_at_least_hold_s(tmp_path):
+    from naturematch.station.checkin import display as d
+
+    clock = FakeClock()
+    station, _ = make_station(tmp_path, clock=clock)
+    station.display.hold_s = 60
+    station.record(msg("in"))
+    clock.now += 59
+    station.refresh_display()
+    assert station.display.lines == d.WELCOME
+
+
+def test_lcd_long_lines_rotate_and_short_lines_stay_centred():
+    from naturematch.station.checkin.display import GAP, PAUSE_S, STEP_S, CheckinDisplay, frame
+
+    text = "Enjoy your visit to the park"
+    assert frame(text, 0) == "Enjoy your visit"
+    assert frame(text, 1) == "njoy your visit "
+    assert frame(text, len(text) + len(GAP)) == frame(text, 0)          # full loop
+    assert frame(text, len(text)) == GAP + "Enjoy your vi"               # start comes round
+    assert frame("Goodbye!", 7) == "    Goodbye!    "
+
+    clock = FakeClock()
+    screen = FakeScreen()
+    display = CheckinDisplay(screen, clock=clock)
+    first = list(screen.shown)
+    clock.now += PAUSE_S - 0.1
+    display.tick()
+    assert screen.shown == first                     # start held still, nothing rewritten
+    clock.now += 0.2
+    display.tick()
+    assert screen.shown[-1][1] == frame(display.lines[1], 1)
+    writes = len(screen.shown)
+    display.tick()
+    assert len(screen.shown) == writes               # same frame: no rewrite, no flicker
+    clock.now += STEP_S
+    display.tick()
+    assert screen.shown[-1][1] == frame(display.lines[1], 2)
+    assert all(len(a) == len(b) == 16 for a, b in screen.shown)
+
+
+def test_lcd_repeated_entry_and_unmatched_exit(tmp_path):
+    from naturematch.station.checkin import display as d
+
+    station, _ = make_station(tmp_path)
+    station.record(msg("out"))          # no known entry here: the visitor is still leaving
+    assert station.display.lines == d.GOODBYE
+    station.record(msg("in"))
+    station.record(msg("in"))
+    assert station.display.lines == d.ALREADY_IN
+
+
+def test_lcd_shows_nothing_for_expired_sessions():
+    from naturematch.common.models import CheckinEvent
+    from naturematch.station.checkin.display import IDLE, CheckinDisplay
+
+    display = CheckinDisplay(FakeScreen(), clock=FakeClock())
+    display.event(CheckinEvent(station_id="NM-01", session=SESSION, activity="relaxing",
+                               event="expired"))
+    assert display.lines == IDLE
+
+
+def test_failing_lcd_never_stops_checkins(tmp_path):
+    station, _ = make_station(tmp_path, screen=FakeScreen(fail=True))
+    station.record(msg("in"))
+    station.record(msg("out"))
+    station.refresh_display()
+    assert (tmp_path / "checkins.jsonl").read_text().count("\n") == 2
+
+
+def test_lcd_text_is_plain_ascii():
+    from naturematch.station.actuators.lcd import fit
+    from naturematch.station.checkin import display as d
+
+    for line in (*d.IDLE, *d.WELCOME, *d.GOODBYE, *d.ALREADY_IN):
+        assert line.isascii() and line.isprintable()
+    for title in (d.IDLE[0], d.WELCOME[0], d.GOODBYE[0], d.ALREADY_IN[0]):
+        assert len(title) <= 16          # titles stay still and centred
+    assert fit("Adiós") == "Adi?s".ljust(16)
+    assert fit("x" * 20) == "x" * 16

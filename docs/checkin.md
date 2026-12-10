@@ -64,6 +64,8 @@ Both test suites check the same payload vector.
 | `station/checkin/reader.py` | Poll, SELECT, CONFIRM |
 | `station/checkin/sessions.py` | Temporary sessions, expiry, restore after restart |
 | `station/checkin/simulated.py` | Simulated phones for tests and `--simulate` |
+| `station/checkin/display.py` | LCD messages: "Welcome!" on entry, "Goodbye!" on exit |
+| `station/actuators/lcd.py` | Grove 16x2 LCD (JHD1802) over I2C |
 
 Events use `CheckinEvent` in `common/models.py`. They are appended to a local JSONL spool
 (`data/checkins.jsonl`). Sending them to the API is not implemented yet.
@@ -78,13 +80,39 @@ pip install -e ".[pi]"          # includes smbus2
 python -m naturematch.station.checkin --config config/station.yaml
 ```
 
+### LCD feedback
+
+If the Grove 16x2 LCD (White on Blue) is connected to a Grove I2C socket, the check-in loop
+shows on it:
+
+| Tap | Line 1 (still, centred) | Line 2 (rotates) |
+| --- | --- | --- |
+| Waiting | `NatureMatch` | `Tap your phone here to check in or out` |
+| Entry | `Welcome!` | `Enjoy your visit to the park` |
+| Exit (also without a known entry) | `Goodbye!` | `Thanks for your visit - see you soon` |
+| Entry again while checked in | `Welcome!` | `You are already checked in` |
+
+Lines longer than 16 characters rotate: the start stays still for 1.5 s, then the text moves
+one character every 0.4 s in a loop, slowly enough for the LCD to redraw sharply. Shorter
+lines are centred and still. The screen is never cleared between steps, only overwritten, so
+it does not flicker. The LCD uses its fixed 5x8 font, so every character has the same size.
+Only plain ASCII is sent (other characters show as `?`).
+
+A message stays until it has rotated once and at least `lcd.hold_s` seconds (default 5)
+have passed, then the waiting text returns. Expired sessions show nothing, and the screen
+never shows the session, activity or anything personal. The LCD shares I2C bus 1 with the
+RFID 2 (`0x3E` and `0x28`), and `i2cdetect -y 1` should list both. If the LCD is missing or
+a write fails, the loop logs a warning and the check-in keeps working. Use `--no-lcd` or
+`lcd.enabled: false` to skip it. `--simulate` logs the LCD text instead. Tested with a
+simulated screen only, not yet on the Pi.
+
 ### Minimal Pi setup and diagnose mode
 
 The full `.[pi]` extras are not needed for the reader. From the repository folder on the Pi:
 
 ```bash
 sudo raspi-config nonint do_i2c 0          # enable I2C (or raspi-config menu), then reboot
-sudo apt install -y i2c-tools && i2cdetect -y 1   # expect 28
+sudo apt install -y i2c-tools && i2cdetect -y 1   # expect 28 (and 3e with the LCD)
 python3 -m venv .venv && . .venv/bin/activate
 pip install pydantic pyyaml smbus2
 cp config/station.example.yaml config/station.yaml   # then set checkin.enabled: true

@@ -4,7 +4,8 @@
     python -m naturematch.station.checkin --simulate        # no hardware; simulated phones
 
 Events are appended to a local JSONL spool (default data/checkins.jsonl) and printed.
-Sending them to the API is not implemented yet.
+Sending them to the API is not implemented yet. The Grove 16x2 LCD, if connected, shows
+"Welcome!" on entry and "Goodbye!" on exit (`lcd:` in the config; --no-lcd to skip it).
 """
 import argparse
 import logging
@@ -16,6 +17,7 @@ from naturematch.common import logging as nmlog
 from naturematch.common.config import load_yaml
 from naturematch.common.models import CheckinEvent, Quality
 
+from .display import CheckinDisplay
 from .iso14443 import PcdError
 from .protocol import BadResponse, NothingPrepared, NotNatureMatch, PhoneMessage
 from .reader import read_phone
@@ -52,9 +54,11 @@ def report(events: list[CheckinEvent]) -> None:
 
 
 class Station:
-    def __init__(self, tracker: SessionTracker, spool: Path):
+    def __init__(self, tracker: SessionTracker, spool: Path,
+                 display: CheckinDisplay | None = None):
         self.tracker = tracker
         self.spool = spool
+        self.display = display
 
     def record(self, message: PhoneMessage) -> None:
         now = datetime.now(UTC)
@@ -66,11 +70,17 @@ class Station:
             events.append(event)
         append_spool(self.spool, events)
         report(events)
+        if self.display is not None:
+            self.display.event(event)
 
     def tick(self) -> None:
         events = self.tracker.expire(datetime.now(UTC))
         append_spool(self.spool, events)
         report(events)
+
+    def refresh_display(self) -> None:
+        if self.display is not None:
+            self.display.tick()
 
 
 def explain(error: Exception) -> None:
@@ -96,6 +106,9 @@ def run_simulated(station: Station) -> None:
         except Exception as error:  # explain() re-raises unknown errors
             explain(error)
     log.info("active check-ins per activity (not occupancy): %s", station.tracker.active_counts())
+    if station.display is not None:
+        time.sleep(station.display.hold_s)
+        station.refresh_display()
 
 
 def open_chip(bus: int, address: int):
@@ -150,10 +163,33 @@ def run_hardware(station: Station, bus: int, address: int, poll_s: float) -> Non
         except Exception as error:  # explain() re-raises unknown errors
             explain(error)
             chip.reset_field()
+        station.refresh_display()
         if time.monotonic() - last_tick > 30:
             station.tick()
             last_tick = time.monotonic()
         time.sleep(poll_s)
+
+
+def open_display(lcd_cfg: dict, simulate: bool) -> CheckinDisplay | None:
+    """The check-in LCD, or None. A missing or failing LCD never stops the check-in."""
+    from naturematch.station.actuators.lcd import DEFAULT_ADDRESS, DEFAULT_BUS, Lcd, LogLcd
+
+    hold = float(lcd_cfg.get("hold_s", 5))
+    if simulate:
+        return CheckinDisplay(LogLcd(), hold)
+    bus = int(lcd_cfg.get("i2c_bus", DEFAULT_BUS))
+    address = int(str(lcd_cfg.get("i2c_address", DEFAULT_ADDRESS)), 0)
+    try:
+        screen = Lcd(bus, address)
+    except ImportError:
+        log.warning("smbus2 is missing: running without the LCD")
+        return None
+    except OSError as error:
+        log.warning("no LCD at %#04x on I2C bus %d (%s): running without it. "
+                    "Check the cable and run: i2cdetect -y %d", address, bus, error, bus)
+        return None
+    log.info("LCD on I2C bus %d address %#04x", bus, address)
+    return CheckinDisplay(screen, hold)
 
 
 def main() -> None:
@@ -163,6 +199,7 @@ def main() -> None:
     ap.add_argument("--diagnose", action="store_true",
                     help="describe each tap step by step; registers nothing")
     ap.add_argument("--spool", help="JSONL file for events (overrides the config)")
+    ap.add_argument("--no-lcd", action="store_true", help="do not use the LCD")
     args = ap.parse_args()
     nmlog.setup()
 
@@ -193,14 +230,22 @@ def main() -> None:
         quality=Quality.SIMULATED if args.simulate else Quality.OK,
     )
     tracker.restore(load_spool(spool))
-    station = Station(tracker, spool)
+    lcd_cfg = cfg.get("lcd") or {}
+    display = None
+    if not args.no_lcd and lcd_cfg.get("enabled", True):
+        display = open_display(lcd_cfg, args.simulate)
+    station = Station(tracker, spool, display)
     station.tick()
     log.info("station %s, events -> %s", cfg["station_id"], spool)
 
-    if args.simulate:
-        run_simulated(station)
-    else:
-        run_hardware(station, bus, address, poll_s)
+    try:
+        if args.simulate:
+            run_simulated(station)
+        else:
+            run_hardware(station, bus, address, poll_s)
+    finally:
+        if display is not None:
+            display.close()
 
 
 if __name__ == "__main__":
