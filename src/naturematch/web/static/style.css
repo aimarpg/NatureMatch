@@ -46,12 +46,12 @@ button:focus-visible, input:focus-visible + .choice, a:focus-visible, .input:foc
 }
 
 .page {
-  max-width: 560px;
+  max-width: 1200px;
   margin: 0 auto;
-  padding: 18px 16px 48px;
+  padding: 36px 32px 64px;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 28px;
 }
 
 .muted { color: var(--muted); }
@@ -203,6 +203,8 @@ button:focus-visible, input:focus-visible + .choice, a:focus-visible, .input:foc
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 12px; margin: 0; }
 .panel legend { padding: 0; margin-bottom: 12px; font-family: Manrope, Inter, "Segoe UI", system-ui, sans-serif; font-size: 17px; font-weight: 700; }
 fieldset.panel { min-width: 0; }
+fieldset.panel > legend { float: left; width: 100%; margin: 0 0 4px; }
+fieldset.panel > legend + * { clear: both; }
 .progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .progress span { height: 4px; border-radius: 999px; background: #DDE1DC; }
 .progress span.done { background: var(--accent); }
@@ -252,7 +254,7 @@ input:checked + .choice .dot { border: 6px solid var(--accent); }
 .btn-light { background: var(--surface); color: var(--ink); border: 1px solid var(--control-line); }
 
 /* Accounts (prototype, see auth.js) */
-.account { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: -10px; }
+.account { display: flex; align-items: center; gap: 12px; }
 .account-name { font-weight: 600; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .btn-small { min-height: 36px; padding: 0 14px; font-size: 13px; }
 .tabs { display: flex; gap: 8px; }
@@ -271,4 +273,121 @@ input:checked + .choice .dot { border: 6px solid var(--accent); }
 .link-btn {
   min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
   color: var(--accent-ink); font-weight: 600; text-decoration: underline;
+}
+
+/* ---------- Desktop layout (same palette and components; one column below 960px) ---------- */
+
+.site-header {
+  position: sticky; top: 0; z-index: 10;
+  background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+.site-header-inner {
+  max-width: 1200px; margin: 0 auto; padding: 0 32px; min-height: 68px;
+  display: flex; align-items: center; gap: 24px;
+}
+.header-tagline { color: var(--muted); font-size: 13px; padding-left: 24px; border-left: 1px solid var(--line); }
+.header-link { color: var(--accent-ink); font-weight: 600; text-decoration: none; }
+.header-link:hover { text-decoration: underline; }
+.header-end { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.site-header .account-name::before {
+  content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent); margin-right: 8px; vertical-align: middle;
+}
+
+.hero h1 { font-size: 44px; }
+.hero p { font-size: 16px; max-width: 640px; }
+
+.layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 32px; align-items: start; }
+.sidebar { position: sticky; top: 100px; display: flex; flex-direction: column; gap: 16px; }
+.side-panel {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px;
+  display: flex; flex-direction: column; gap: 22px;
+  box-shadow: 0 1px 2px rgba(14, 26, 20, 0.04), 0 8px 24px rgba(14, 26, 20, 0.04);
+}
+.side-panel .switch-list { background: var(--bg); border-color: var(--line-soft); }
+.side-panel .switch-row { background: transparent; }
+.content { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+
+/* Top pick: one wide banner, name on the left, readings on the right */
+.top-pick {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  grid-template-areas: "row row" "name metrics"; align-items: end; gap: 18px 32px; padding: 28px 30px;
+}
+.top-pick > :nth-child(1) { grid-area: row; }
+.top-pick > :nth-child(2) { grid-area: name; }
+.top-pick > :nth-child(3) { grid-area: metrics; border-top: 0; border-left: 1px solid var(--dark-line); padding: 0 0 0 28px; }
+.top-name { font-size: 34px; }
+.top-metrics { gap: 16px; }
+.top-metrics b { font-size: 20px; white-space: nowrap; }
+.top-metrics span { font-size: 12px; }
+
+.results-head h2 { font-size: 24px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; align-items: start; }
+.card-grid > .empty { grid-column: 1 / -1; }
+.card { padding: 20px; transition: box-shadow 0.15s, border-color 0.15s, transform 0.15s; }
+.card:hover {
+  border-color: var(--control-line); transform: translateY(-2px);
+  box-shadow: 0 2px 4px rgba(14, 26, 20, 0.05), 0 16px 32px rgba(14, 26, 20, 0.08);
+}
+
+.side-by-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+.side-by-side > [hidden] + section, .side-by-side > section:has(+ [hidden]) { grid-column: 1 / -1; }
+
+.about-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 24px; padding-top: 20px; }
+.about-grid > strong { grid-column: 1 / -1; }
+
+/* Hover feedback for mouse users */
+.pill:hover:not([aria-pressed="true"]):not([aria-selected="true"]) { border-color: var(--ink-2); }
+.switch-row:hover { background: var(--line-soft); }
+.side-panel .switch-row:hover { background: var(--line-soft); }
+.primary:hover:not(:disabled) { background: var(--accent-ink); }
+.btn-light:hover { border-color: var(--ink-2); }
+.choice:hover { border-color: var(--ink-2); }
+
+/* Log in: split screen */
+.auth-body { min-height: 100vh; }
+.auth-layout { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.auth-hero {
+  background: var(--dark); color: #FFFFFF; padding: 48px 56px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 40px;
+  position: sticky; top: 0; height: 100vh;
+}
+.brand-light .brand-name { color: #FFFFFF; }
+.auth-hero-text h2 {
+  margin: 0 0 14px; font-family: Manrope, Inter, "Segoe UI", system-ui, sans-serif;
+  font-size: 40px; line-height: 1.1; font-weight: 800; letter-spacing: -0.03em; max-width: 520px;
+}
+.auth-hero-text p { margin: 0; color: var(--dark-muted); font-size: 16px; max-width: 480px; }
+.auth-points { list-style: none; margin: 0; padding: 24px 0 0; border-top: 1px solid var(--dark-line); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.auth-points b { display: block; color: var(--mint); font-weight: 700; margin-bottom: 4px; }
+.auth-points span { color: var(--dark-muted); font-size: 13px; }
+.auth-main { display: flex; align-items: flex-start; justify-content: center; padding: 64px 48px; }
+.auth-card { width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: 22px; }
+.auth-card-top { display: flex; justify-content: flex-end; }
+.auth-card .panel { padding: 24px; gap: 16px; }
+
+/* Feedback: intro on the left, questions on the right */
+.form-layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 32px; align-items: start; }
+.form-side { position: sticky; top: 100px; display: flex; flex-direction: column; gap: 22px; }
+.form-main { max-width: 720px; }
+.page-form .thanks { max-width: 720px; margin: 0 auto; width: 100%; }
+.form-main .primary { align-self: flex-start; min-width: 240px; padding: 0 32px; }
+
+/* Narrow windows: back to one column */
+@media (max-width: 960px) {
+  .page { padding: 20px 16px 48px; gap: 22px; }
+  .site-header-inner { padding: 0 16px; gap: 12px; flex-wrap: wrap; }
+  .header-tagline { display: none; }
+  .hero h1 { font-size: 32px; }
+  .layout, .form-layout, .side-by-side, .auth-layout { grid-template-columns: minmax(0, 1fr); }
+  .sidebar, .form-side { position: static; }
+  .top-pick { grid-template-columns: minmax(0, 1fr); grid-template-areas: "row" "name" "metrics"; padding: 20px 18px; }
+  .top-pick > :nth-child(3) { border-left: 0; border-top: 1px solid var(--dark-line); padding: 12px 0 0; }
+  .card-grid { grid-template-columns: minmax(0, 1fr); }
+  .about-grid { grid-template-columns: minmax(0, 1fr); }
+  .auth-hero { position: static; height: auto; padding: 28px 20px; }
+  .auth-points { grid-template-columns: minmax(0, 1fr); }
+  .auth-main { padding: 28px 16px 48px; }
+  .form-main .primary { align-self: stretch; }
 }

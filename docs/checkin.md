@@ -147,7 +147,7 @@ The full `.[pi]` extras are not needed for the reader. From the repository folde
 sudo raspi-config nonint do_i2c 0          # enable I2C (or raspi-config menu), then reboot
 sudo apt install -y i2c-tools && i2cdetect -y 1   # expect 28 (and 3e with the LCD)
 python3 -m venv .venv && . .venv/bin/activate
-pip install pydantic pyyaml smbus2
+pip install pydantic pydantic-settings pyyaml smbus2 httpx
 cp config/station.example.yaml config/station.yaml   # then set checkin.enabled: true
 PYTHONPATH=src python -m naturematch.station.checkin --diagnose   # explains each tap, registers nothing
 PYTHONPATH=src python -m naturematch.station.checkin               # real check-in loop
