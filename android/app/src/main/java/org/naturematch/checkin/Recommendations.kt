@@ -80,7 +80,14 @@ data class Assessment(
 )
 
 /** Voluntary NFC totals for one station (GET /stations/{id}/checkins/summary). Not occupancy. */
-data class CheckinSummary(val checkedInNow: Int, val people: Int, val windowHours: Int)
+data class CheckinSummary(
+    val checkedInNow: Int,
+    val people: Int,
+    val windowHours: Int,
+    /** Checked in now and the entry tap was followed by an entrance crossing: part of the estimate. */
+    val withActivityInside: Int = 0,
+    val withActivityByActivity: Map<String, Int> = emptyMap(),
+)
 
 /** The API's answer for one activity, in the API's score order. */
 data class LiveRecommendation(
@@ -178,7 +185,14 @@ object Recommendations {
 
     fun parseSummary(json: String): CheckinSummary {
         val o = JSONObject(json)
-        return CheckinSummary(o.getInt("checked_in_now"), o.getInt("people"), o.getDouble("window_hours").toInt())
+        val by = o.optJSONObject("with_activity_by_activity")
+        return CheckinSummary(
+            checkedInNow = o.getInt("checked_in_now"),
+            people = o.getInt("people"),
+            windowHours = o.getDouble("window_hours").toInt(),
+            withActivityInside = o.optInt("with_activity_inside", 0),
+            withActivityByActivity = by?.keys()?.asSequence()?.associateWith { by.getInt(it) }.orEmpty(),
+        )
     }
 
     /**

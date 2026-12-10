@@ -379,9 +379,15 @@ class HomeActivity : AppCompatActivity() {
 
         view.findViewById<TextView>(R.id.facilities).text = facilityText(place)
         summaries[place.stationId]?.takeIf { !demo }?.let { c ->
+            var text = getString(R.string.checkins_line, c.checkedInNow,
+                resources.getQuantityString(R.plurals.people_count, c.people, c.people), c.windowHours)
+            if (c.withActivityInside > 0) {
+                val parts = c.withActivityByActivity.entries.sortedByDescending { it.value }
+                    .joinToString(", ") { (id, n) -> "$n " + (activityText[id]?.let { getString(it.second) } ?: id) }
+                text += "\n" + getString(R.string.inside_activity_line, parts)
+            }
             view.findViewById<TextView>(R.id.checkins).apply {
-                text = getString(R.string.checkins_line, c.checkedInNow,
-                    resources.getQuantityString(R.plurals.people_count, c.people, c.people), c.windowHours)
+                this.text = text
                 visibility = View.VISIBLE
             }
         }
@@ -462,6 +468,12 @@ class HomeActivity : AppCompatActivity() {
         else getString(R.string.not_used, qualityWord(quality))
     }
 
+    /** How many of the counted people registered an activity (tap matched to a crossing). */
+    private fun peopleSub(place: Place): String {
+        val n = summaries[place.stationId]?.takeIf { !demo }?.withActivityInside ?: 0
+        return if (n > 0) getString(R.string.metric_people_sub_activity, n) else getString(R.string.metric_people_sub)
+    }
+
     private fun tiles(place: Place): List<Tile> {
         val lightUnit = place.measurements.firstOrNull { it.metric == "light" }?.unit
         val occupancy = place.reading("occupancy")
@@ -471,7 +483,7 @@ class HomeActivity : AppCompatActivity() {
         val humidity = place.reading("humidity")
         return listOf(
             Tile(getString(R.string.metric_people), getString(R.string.metric_people_short),
-                occupancy?.roundToInt()?.toString(), getString(R.string.metric_people_sub)),
+                occupancy?.roundToInt()?.toString(), peopleSub(place)),
             Tile(getString(R.string.metric_noise), getString(R.string.metric_noise_short),
                 noise?.roundToInt()?.toString(), sub(place, "noise", getString(R.string.metric_noise_sub))),
             // Live light is a raw ADC level (0–4095), not lux: only the demo file uses lx.

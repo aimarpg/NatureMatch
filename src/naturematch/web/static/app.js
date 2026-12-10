@@ -184,7 +184,7 @@
     return m && m.value !== null && m.value !== undefined && m.quality !== "missing" ? Number(m.value) : null;
   }
 
-  function tiles(measurements) {
+  function tiles(measurements, checkins) {
     const by = {};
     for (const m of measurements || []) by[m.metric] = m;
     const occ = valueOf(by.occupancy);
@@ -193,7 +193,7 @@
     const temp = valueOf(by.temperature);
     const hum = valueOf(by.humidity);
     return [
-      { label: "People (est.)", short: "people", value: occ === null ? null : String(Math.round(occ)), sub: "Estimate · one entrance" },
+      { label: "People (est.)", short: "people", value: occ === null ? null : String(Math.round(occ)), sub: peopleSub(checkins) },
       { label: "Noise (relative)", short: "noise", value: noise === null ? null : String(Math.round(noise)), sub: rawSub(by.noise, "Raw level · uncalibrated") },
       {
         label: by.light && by.light.unit === "lx" ? "Light" : "Light (relative)",
@@ -208,6 +208,13 @@
         sub: hum === null ? "Humidity: no reading" : Math.round(hum) + "% humidity",
       },
     ];
+  }
+
+  // How many of the people the entrance counted inside registered an activity (NFC tap followed
+  // by an entrance crossing). Part of the estimate, never added to it.
+  function peopleSub(checkins) {
+    const n = checkins ? checkins.with_activity_inside || 0 : 0;
+    return n ? "Estimate · " + n + " told us their activity" : "Estimate · one entrance";
   }
 
   // Raw ADC readings (0–4095) are relative levels: say so, and flag readings that were not used.
@@ -275,7 +282,7 @@
     const metricGrid = el(
       "div",
       { class: "metrics" },
-      tiles(measurements).map((t) =>
+      tiles(measurements, place.checkins).map((t) =>
         el(
           "div",
           { class: t.value === null ? "metric flag" : "metric" },
@@ -330,6 +337,7 @@
         { class: "card-foot" },
         el("span", { text: facilityText(place.facilities) }),
         place.checkins ? el("span", { text: checkinText(place.checkins) }) : null,
+        place.checkins && place.checkins.with_activity_inside ? el("span", { text: insideText(place.checkins) }) : null,
         el("span", { text: foot })
       )
     );
@@ -344,6 +352,13 @@
     );
   }
 
+  function insideText(c) {
+    const parts = Object.entries(c.with_activity_by_activity || {})
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, n]) => n + " " + ((ACTIVITIES[id] || {}).title || id));
+    return "Doing now, among the people counted inside (NFC tap matched to the entrance count): " + parts.join(", ");
+  }
+
   function renderTop(place, activityTitle) {
     const top = $("top");
     if (!place) {
@@ -351,7 +366,7 @@
       top.replaceChildren();
       return;
     }
-    const t = tiles(place.measurements);
+    const t = tiles(place.measurements, place.checkins);
     top.replaceChildren(
       el(
         "div",

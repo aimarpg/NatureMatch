@@ -122,6 +122,12 @@ class RecommendationsTest {
             """{"station_id":"NM-01","checked_in_now":2,"visits":5,"people":3,"window_hours":24.0,"people_total":7}"""
         )
         assertEquals(CheckinSummary(checkedInNow = 2, people = 3, windowHours = 24), c)
+        val matched = Recommendations.parseSummary(
+            """{"checked_in_now":2,"people":2,"window_hours":24,"with_activity_inside":1,
+               "with_activity_by_activity":{"socialising":1},"match_window_s":20}"""
+        )
+        assertEquals(1, matched.withActivityInside)
+        assertEquals(mapOf("socialising" to 1), matched.withActivityByActivity)
     }
 
     @Test

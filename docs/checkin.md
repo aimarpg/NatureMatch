@@ -12,7 +12,18 @@ Consequences to keep in mind:
 - **Android only.** iPhones cannot run this kind of card emulation for normal apps. Phones without
   NFC cannot take part either. Recommendations on the web stay available to everyone.
 - **Separate from occupancy.** Check-ins are never added to or subtracted from the people count
-  from the ultrasonic sensors, and an anonymous exit is never matched to a check-in session.
+  from the ultrasonic sensors, and an anonymous crossing never ends a check-in session.
+- **Tap matched with the crossing (10 December 2026, needs team approval).** The API pairs each
+  entry or exit tap with the first entrance crossing in the same direction that follows it within
+  20 seconds; each crossing is used once. This tells how many of the people the counter saw
+  inside registered an activity, and which (`with_activity_inside`,
+  `with_activity_by_activity` in `GET /stations/{id}/checkins/summary`). The people estimate
+  does not change. A tap with no such crossing stays unmatched (`taps_unmatched`) and the visitor
+  is not counted as inside. It **relaxes the AGENTS.md rule** that keeps check-ins and occupancy
+  fully apart; update `AGENTS.md` if the team keeps it. Limits: in a group, taps are paired with
+  crossings in time order, so a tap can be paired with a companion's crossing; this does not
+  change the totals. Checked with simulated taps and crossings only
+  (`tests/unit/test_tap_matching.py`), not at a real entrance.
 - **Privacy.**
   - The session code is 8 random bytes made for one visit, not a phone or card ID.
   - Android also uses a random radio ID for card emulation, and the station never stores or

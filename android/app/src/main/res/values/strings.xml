@@ -53,6 +53,8 @@
 
     <string name="metric_people">People (est.)</string>
     <string name="metric_people_sub">Estimate · one entrance</string>
+    <string name="metric_people_sub_activity" tools:ignore="PluralsCandidate">Estimate · %1$d told us their activity</string>
+    <string name="inside_activity_line">Doing now, among the people counted inside (NFC tap matched to the entrance count): %1$s</string>
     <string name="metric_people_short">people</string>
     <string name="metric_noise">Noise (relative)</string>
     <string name="metric_noise_sub">Raw level · uncalibrated</string>
@@ -134,7 +136,7 @@
     <string name="nfc_off_detail">The entrance reader needs your phone\'s NFC turned on.</string>
     <string name="open_nfc_settings">Open NFC settings</string>
 
-    <string name="privacy">Taking part is voluntary. The reader only receives your activity and a random code for this visit; your account is never sent to it, and the app does not use your phone\'s identifier. The app also links that random code to your account on the NatureMatch server, so it can count how many different people checked in. Only totals are shown. The code is forgotten on the phone when you leave or when it expires. Your check-in is not added to the people count. Deleting your account removes these links.</string>
+    <string name="privacy">Taking part is voluntary. The reader only receives your activity and a random code for this visit; your account is never sent to it, and the app does not use your phone\'s identifier. The app also links that random code to your account on the NatureMatch server, so it can count how many different people checked in. Only totals are shown. The code is forgotten on the phone when you leave or when it expires. Your check-in is not added to the people count; if you walk through the entrance sensor within 20 seconds of tapping, it only tells us what one of the counted people is doing. Deleting your account removes these links.</string>
 
     <!-- Labels and titles match NM.ACTIVITIES in src/naturematch/web/static/common.js. -->
     <string name="act_quiet_studying">Quiet study</string>

@@ -138,3 +138,16 @@ def test_accounts_survive_a_restart(tmp_path):
     first.close()
     second = AccountStore(path, iterations=1000)
     assert second.login("ana@example.com", "longpassword1")[0].name == "Ana"
+
+
+def test_summary_matches_taps_with_entrance_crossings(c):
+    now = datetime.now(UTC)
+    c.post("/checkins", json=[event(1, S1, minutes_ago=2, activity="socialising")])
+    crossing = {"id": "x1", "station_id": "NM-01", "direction": "in",
+                "ts": (now - timedelta(minutes=2) + timedelta(seconds=5)).isoformat()}
+    assert c.post("/batches", json={"events": [crossing]}).status_code < 300
+    body = c.get("/stations/NM-01/checkins/summary").json()
+    assert body["with_activity_inside"] == 1
+    assert body["with_activity_by_activity"] == {"socialising": 1}
+    assert body["match_window_s"] == 20
+    assert "session" not in str(body)            # totals only

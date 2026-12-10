@@ -35,7 +35,7 @@ All JSON. Errors use the same English messages as the web and the app.
 | DELETE | `/auth/me` | Bearer | 204: deletes the account, its tokens and its visit links |
 | POST | `/me/visits` `{session}` | Bearer | links a 16-hex check-in session to the account: 201 new, 200 already yours, 409 another account's, 422 invalid |
 | GET | `/me/visits?station_id=NM-01` | Bearer | your own check-in events |
-| GET | `/stations/{id}/checkins/summary?hours=24` | – | totals only: `checked_in_now`, `visits`, `people` (distinct accounts in the window), `unlinked_visits`, `people_total`, `by_activity` |
+| GET | `/stations/{id}/checkins/summary?hours=24` | – | totals only: `checked_in_now`, `visits`, `people` (distinct accounts in the window), `unlinked_visits`, `people_total`, `by_activity`, and the tap–crossing match: `with_activity_inside`, `with_activity_by_activity`, `taps_matched`, `taps_unmatched`, `match_window_s` ([check-in](checkin.md)) |
 
 `checked_in_now` counts sessions whose last event is an entry less than 4 hours old (the session
 expiry). The summary carries a note that it is not an occupancy estimate.

@@ -156,7 +156,13 @@ def checkin_summary(
     station_id: StationID, storage: Storage, store: Accounts,
     hours: Annotated[float, Query(gt=0, le=24 * 31, description="Window for `visits`.")] = 24,
 ) -> CheckinSummary:
-    """Totals only: who checked in is never returned. Not an occupancy estimate."""
+    """Totals only: who checked in is never returned. Not an occupancy estimate.
+
+    `with_activity_inside` counts people checked in now whose entry tap was followed by an
+    entrance crossing within `match_window_s` seconds: part of the occupancy estimate, never
+    added to it."""
     checkins = storage.get_checkins(station_id)
     owners = store.owners({c.session for c in checkins})
-    return summarize(station_id, checkins, owners, datetime.now(UTC), timedelta(hours=hours))
+    crossings = storage.get_crossings(station_id)
+    return summarize(station_id, checkins, owners, datetime.now(UTC), timedelta(hours=hours),
+                     crossings)
