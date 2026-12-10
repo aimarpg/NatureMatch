@@ -7,6 +7,7 @@ import argparse
 import contextlib
 import json
 import math
+import os
 import sys
 import time
 from datetime import UTC, datetime
@@ -104,4 +105,10 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except BrokenPipeError:
+        # A downstream command stopped reading. Discard buffered stdout on exit.
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+        raise SystemExit(1) from None

@@ -2,3 +2,11 @@
 {"id":"346b278bb2004a5b85d573b90fa86a56","station_id":"NM-01","session":"9362fd9a6230b1a9","activity":"exercising","event":"out","matched":true,"ts":"2026-12-06T14:38:04.386109Z","quality":"ok"}
 {"id":"9182c6debbf64d4c957b1ae1871dacae","station_id":"NM-01","session":"476157ca71ff1a10","activity":"quiet_studying","event":"in","matched":true,"ts":"2026-12-06T14:38:10.430503Z","quality":"ok"}
 {"id":"0f3b9471723f4ece8bc7306e2e37cc7b","station_id":"NM-01","session":"476157ca71ff1a10","activity":"quiet_studying","event":"out","matched":true,"ts":"2026-12-06T14:38:15.795972Z","quality":"ok"}
+{"id":"2b18319686c742b99a0b7e4ee4ef4fa4","station_id":"NM-01","session":"a9f72a37b85aec85","activity":"exercising","event":"in","matched":true,"ts":"2026-12-10T21:12:58.638284Z","quality":"ok"}
+{"id":"599010ea3d5e41e7a4db8318f51cbdf6","station_id":"NM-01","session":"a9f72a37b85aec85","activity":"exercising","event":"out","matched":true,"ts":"2026-12-10T21:13:10.205654Z","quality":"ok"}
+{"id":"da3c74317efd4e8ab1016e3eadcc9d96","station_id":"NM-01","session":"a498d39dc370f5b1","activity":"quiet_studying","event":"in","matched":true,"ts":"2026-12-10T21:21:57.957354Z","quality":"ok"}
+{"id":"eea46fe49deb4236aef91774458708e5","station_id":"NM-01","session":"a498d39dc370f5b1","activity":"quiet_studying","event":"out","matched":true,"ts":"2026-12-10T21:22:08.321371Z","quality":"ok"}
+{"id":"50f84f70693e4769ba5833ed88d5ef9c","station_id":"NM-01","session":"437dc54196e49805","activity":"exercising","event":"in","matched":true,"ts":"2026-12-10T22:29:28.448444Z","quality":"ok"}
+{"id":"f4f23939fa06439a867e41440987a25b","station_id":"NM-01","session":"437dc54196e49805","activity":"exercising","event":"out","matched":true,"ts":"2026-12-10T22:29:41.515087Z","quality":"ok"}
+{"id":"8395b29646db46d7a2acd1813deb550f","station_id":"NM-01","session":"b8c9148cb21920d7","activity":"exercising","event":"in","matched":true,"ts":"2026-12-10T22:35:43.853121Z","quality":"ok"}
+{"id":"a3a5bc5579214f20a0898438f162064f","station_id":"NM-01","session":"b8c9148cb21920d7","activity":"exercising","event":"out","matched":true,"ts":"2026-12-10T22:36:20.942140Z","quality":"ok"}

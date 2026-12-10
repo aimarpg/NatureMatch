@@ -18,7 +18,7 @@ B = (100, 60)
 
 
 class PeopleCounterTests(unittest.TestCase):
-    def replay(self, pairs, *, interval=200, initial=0, times=None, pins=(5, 18), extra=()):
+    def replay(self, pairs, *, interval=200, initial=0, times=None, pins=(5, 18), extra=(), calibrate=False):
         start = datetime(2026, 1, 1, tzinfo=UTC)
         records = []
         for index, (a, b) in enumerate(pairs):
@@ -38,13 +38,39 @@ class PeopleCounterTests(unittest.TestCase):
             patch("sys.stdin", io.StringIO("\n".join(records))),
             contextlib.redirect_stdout(output),
         ):
-            code = main([
-                "--initial-count", str(initial),
+            thresholds = ["--auto-calibrate"] if calibrate else [
                 "--a-enter-cm", "65", "--a-clear-cm", "75",
                 "--b-enter-cm", "80", "--b-clear-cm", "90",
-                *extra,
-            ])
+            ]
+            code = main(["--initial-count", str(initial), *thresholds, *extra])
         return code, [json.loads(line) for line in output.getvalue().splitlines()]
+
+    def test_auto_calibration_uses_separate_means_and_clears_near_the_baseline(self):
+        background = [(98, 118)] * 5 + [(102, 122)] * 5
+        code, rows = self.replay(
+            [CLEAR, (None, 120), *background, A, BOTH, (91, 60), (91, 109)],
+            calibrate=True,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual([row["zone"] for row in rows], ["a", "both", "b", "clear"])
+        self.assertEqual(rows[-1]["crossing"], "in")
+        self.assertEqual(rows[-1]["occupancy"]["value"], 1)
+
+    def test_auto_calibration_rejects_unusable_clear_distances(self):
+        for background in ([(100, 3.4)] * 10, [CLEAR] * 9):
+            with self.subTest(background=background), contextlib.redirect_stderr(io.StringIO()) as stderr:
+                code, rows = self.replay(background, calibrate=True)
+                self.assertEqual(code, 1)
+                self.assertEqual(rows, [])
+                self.assertIn("Calibration failed", stderr.getvalue())
+
+    def test_auto_calibration_accepts_variable_readings_after_a_long_wait(self):
+        background = [(60, 120), (140, 120)] * 5
+        code, rows = self.replay(
+            [(None, 120)] * 31 + background + [A, BOTH, B, CLEAR], calibrate=True,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(rows[-1]["crossing"], "in")
 
     def test_counts_with_pins_from_station_config(self):
         with TemporaryDirectory() as directory:
