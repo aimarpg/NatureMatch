@@ -44,7 +44,7 @@ class CheckinEvent(BaseModel):
     station_id: str
     session: str           # random per visit, made by the phone app; not a device or card ID
     activity: str          # id from config/activity_profiles.yaml
-    event: str             # "in" | "out" | "expired"
+    event: Literal["in", "out", "expired"]
     matched: bool = True   # False: check-out with no known check-in at this station
     ts: datetime = Field(default_factory=lambda: datetime.now(UTC))
     quality: Quality = Quality.OK

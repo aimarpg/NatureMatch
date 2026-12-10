@@ -34,9 +34,11 @@ def test_openapi_documents_the_supported_routes(c):
         "/batches",
         "/stations/{station_id}/latest",
         "/stations/{station_id}/crossings",
+        "/checkins",
+        "/stations/{station_id}/checkins",
     }
 
-    for path in ("/observations", "/batches"):
+    for path in ("/observations", "/batches", "/checkins"):
         operation = paths[path]["post"]
         examples = operation["requestBody"]["content"]["application/json"]["examples"]
         assert examples

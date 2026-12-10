@@ -5,13 +5,14 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, Path, Request, status
 
 from naturematch.common.models import (
+    CheckinEvent,
     CrossingEvent,
     IngestionBatch,
     IngestionReceipt,
     IngestResponse,
     Observation,
 )
-from naturematch.service.storage.records import RecordStore
+from naturematch.service.storage.records import InvalidRecord, RecordStore
 
 router = APIRouter()
 
@@ -141,6 +142,64 @@ def ingest_batch(
     return storage.save(batch.events, batch.observations)
 
 
+SIMULATED_CHECKIN = {
+    "id": "demo-checkin-001",
+    "station_id": "demo-01",
+    "session": "0011223344556677",
+    "activity": "relaxing",
+    "event": "in",
+    "matched": True,
+    "ts": "2026-12-08T10:00:00Z",
+    "quality": "simulated",
+}
+
+
+@router.post(
+    "/checkins",
+    tags=["Ingestion"],
+    summary="Submit voluntary check-ins",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_description="Counts of newly accepted and duplicate check-in events.",
+    responses={409: ID_CONFLICT, 503: STORAGE_UNAVAILABLE},
+)
+def ingest_checkins(
+    checkins: Annotated[
+        list[CheckinEvent],
+        Body(
+            description=(
+                "Entry, exit and expiry events from one station's NFC reader, made when a "
+                "visitor taps the NatureMatch app. The session is a random value per visit, "
+                "never a card or device identifier. Check-ins are stored apart from "
+                "entrance crossings and are not an occupancy count."
+            ),
+            openapi_examples={
+                "entry_exit": {
+                    "summary": "Simulated entry and exit of one visit",
+                    "value": [
+                        SIMULATED_CHECKIN,
+                        {
+                            **SIMULATED_CHECKIN,
+                            "id": "demo-checkin-002",
+                            "event": "out",
+                            "ts": "2026-12-08T10:45:00Z",
+                        },
+                    ],
+                }
+            },
+        ),
+    ],
+    storage: Storage,
+) -> IngestResponse:
+    """Send check-in events as a JSON array from one station. Use the same IDs when
+    retrying: repeated events are counted as duplicates, not stored twice."""
+    stations = {checkin.station_id for checkin in checkins}
+    if not stations:
+        raise InvalidRecord("send at least one check-in event")
+    if len(stations) != 1 or not next(iter(stations)).strip():
+        raise InvalidRecord("all check-in events must use one nonempty station_id")
+    return storage.save_checkins(checkins)
+
+
 @router.get(
     "/stations/{station_id}/latest",
     tags=["Stations"],
@@ -166,6 +225,19 @@ def latest(station_id: StationID, storage: Storage) -> list[Observation]:
 def get_crossings(station_id: StationID, storage: Storage) -> list[CrossingEvent]:
     """Return the station's stored confirmed crossings."""
     return storage.get_crossings(station_id)
+
+
+@router.get(
+    "/stations/{station_id}/checkins",
+    tags=["Stations"],
+    summary="List voluntary check-ins",
+    response_description="Check-in events in timestamp order, or an empty array.",
+    responses={503: STORAGE_UNAVAILABLE},
+)
+def get_checkins(station_id: StationID, storage: Storage) -> list[CheckinEvent]:
+    """Return the station's stored check-in events. Not an occupancy count: only visitors
+    who chose to tap their phone appear here."""
+    return storage.get_checkins(station_id)
 
 
 @router.get(

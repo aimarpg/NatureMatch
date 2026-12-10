@@ -10,7 +10,13 @@ from influxdb_client.client.exceptions import InfluxDBError
 from influxdb_client.client.write_api import SYNCHRONOUS
 from urllib3.exceptions import HTTPError
 
-from naturematch.common.models import CrossingEvent, IngestionReceipt, Observation
+from naturematch.common.models import (
+    CheckinEvent,
+    CrossingEvent,
+    IngestionReceipt,
+    IngestResponse,
+    Observation,
+)
 from naturematch.service.storage.records import (
     InvalidRecord,
     Record,
@@ -22,6 +28,7 @@ from naturematch.service.storage.records import (
 
 OBSERVATION = "nm_observation"
 CROSSING = "nm_crossing"
+CHECKIN = "nm_checkin"   # voluntary NFC check-ins; never part of occupancy
 # Whole microseconds within InfluxDB's signed nanosecond timestamp range.
 MIN_TIME = datetime(1677, 9, 21, 0, 12, 43, 145225, tzinfo=UTC)
 MAX_TIME = datetime(2262, 4, 11, 23, 47, 16, 854775, tzinfo=UTC)
@@ -39,12 +46,17 @@ def record_key(record_id: str) -> str:
     return sha256(record_id.encode()).hexdigest()
 
 
-def point_for(record: Observation | CrossingEvent) -> Point:
+def point_for(record: Observation | CrossingEvent | CheckinEvent) -> Point:
     timestamp = utc(record.ts)
     if not MIN_TIME <= timestamp <= MAX_TIME:
         raise InvalidRecord("Record timestamp is outside the InfluxDB range.")
 
-    measurement = OBSERVATION if isinstance(record, Observation) else CROSSING
+    if isinstance(record, Observation):
+        measurement = OBSERVATION
+    elif isinstance(record, CheckinEvent):
+        measurement = CHECKIN
+    else:
+        measurement = CROSSING
     # The complete record preserves nulls and supports exact ID-conflict checks. Typed
     # fields and tags make individual readings useful in Data Explorer and dashboards.
     point = (
@@ -60,6 +72,10 @@ def point_for(record: Observation | CrossingEvent) -> Point:
             if not isfinite(record.value):
                 raise InvalidRecord("An observation value must be finite or null.")
             point.field("value", record.value)
+    elif isinstance(record, CheckinEvent):
+        point.tag("event", record.event).tag("activity", record.activity)
+        point.tag("quality", record.quality).tag("matched", str(record.matched).lower())
+        point.field("count", 1)
     else:
         point.tag("direction", record.direction).field("count", 1)
     return point
@@ -156,3 +172,25 @@ class InfluxRecordStore:
             {"station": station_id},
         )
         return sorted(events, key=lambda event: (utc(event.ts), event.id))
+
+    def save_checkins(self, checkins: list[CheckinEvent]) -> IngestResponse:
+        with self._write_lock:
+            new = new_records(
+                checkins, self._existing(checkins, CHECKIN, CheckinEvent), "check-in"
+            )
+            points = [point_for(checkin) for checkin in new]
+            if points:
+                try:
+                    self._writer.write(bucket=self._bucket, record=points)
+                except DATABASE_ERRORS as exc:
+                    raise StoreUnavailable from exc
+        return IngestResponse(accepted=len(new), duplicates=len(checkins) - len(new))
+
+    def get_checkins(self, station_id: str) -> list[CheckinEvent]:
+        checkins = self._read(
+            CHECKIN,
+            CheckinEvent,
+            " |> filter(fn: (r) => r.station_id == station)",
+            {"station": station_id},
+        )
+        return sorted(checkins, key=lambda checkin: (utc(checkin.ts), checkin.id))

@@ -68,7 +68,7 @@ Both test suites check the same payload vector.
 | `station/actuators/lcd.py` | Grove 16x2 LCD (JHD1802) over I2C |
 
 Events use `CheckinEvent` in `common/models.py`. They are appended to a local JSONL spool
-(`data/checkins.jsonl`). Sending them to the API is not implemented yet.
+(`data/checkins.jsonl`) and then uploaded to the API (see [Upload to the API](#upload-to-the-api)).
 
 ```bash
 # Without hardware (simulated phones, writes data/checkins.simulated.jsonl):
@@ -79,6 +79,39 @@ python -m naturematch.station.checkin --simulate
 pip install -e ".[pi]"          # includes smbus2
 python -m naturematch.station.checkin --config config/station.yaml
 ```
+
+### Upload to the API
+
+Every recorded event (`in`, `out`, `expired`) is written to the JSONL spool first, then
+queued in `data/checkin-outbox.sqlite3`. A background thread (the team's `OutboxSender`)
+sends the queue to `POST /checkins` and retries every few seconds while the API cannot be
+reached, so taps never wait for the network and nothing is lost while the Pi stays powered.
+Events keep their `id`, so a resend is counted by the API as a duplicate, not stored twice.
+If the API rejects events permanently (HTTP 4xx other than 408/429, for example a reused id),
+they are logged, dropped from the queue and kept in the spool.
+
+The API URL comes from `--api-url`, then `API_URL` in `~/.config/naturematch/station.env`,
+then `api_url` in the config. `--no-upload` or `checkin.upload: false` keeps events local.
+`--resend-spool` queues every event already in the spool, for example the ones recorded
+before uploading existed. `--simulate` uploads only with an explicit `--api-url`, and those
+events carry quality `simulated`.
+
+API endpoints (also in Swagger at `/docs`):
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /checkins` | JSON array of `CheckinEvent` from one station. Returns `{"accepted", "duplicates"}`. 409 for a reused id with other content, 422 for invalid events |
+| `GET /stations/{station_id}/checkins` | Stored events in timestamp order |
+
+Check-ins are stored in their own InfluxDB measurement (`nm_checkin`, tags `station_id`,
+`event`, `activity`, `quality`, `matched`). They are never written as crossings and never
+change the occupancy estimate. The session is a random value per visit made by the app, not
+a card or device ID. Like the rest of the API, these endpoints have no authentication yet,
+so use them only on the isolated test network.
+
+Checked on 10 December 2026 with the API running locally (in-memory storage) and simulated
+phones: events were uploaded, listed in order, and a resend stored no duplicates. Not yet
+checked with the real reader, the Pi or InfluxDB.
 
 ### LCD feedback
 

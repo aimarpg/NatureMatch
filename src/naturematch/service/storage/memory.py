@@ -2,7 +2,13 @@
 
 from threading import Lock
 
-from naturematch.common.models import CrossingEvent, IngestionReceipt, Observation
+from naturematch.common.models import (
+    CheckinEvent,
+    CrossingEvent,
+    IngestionReceipt,
+    IngestResponse,
+    Observation,
+)
 from naturematch.service.storage.records import new_records, receipt, utc
 
 
@@ -11,6 +17,7 @@ class MemoryRecordStore:
         self._observations: dict[str, Observation] = {}
         self._events: dict[str, CrossingEvent] = {}
         self._latest: dict[tuple[str, str], Observation] = {}
+        self._checkins: dict[str, CheckinEvent] = {}
         self._lock = Lock()
 
     def check(self) -> None:
@@ -43,4 +50,17 @@ class MemoryRecordStore:
             return sorted(
                 (event for event in self._events.values() if event.station_id == station_id),
                 key=lambda event: utc(event.ts),
+            )
+
+    def save_checkins(self, checkins: list[CheckinEvent]) -> IngestResponse:
+        with self._lock:
+            new = new_records(checkins, self._checkins, "check-in")
+            self._checkins.update((checkin.id, checkin) for checkin in new)
+        return IngestResponse(accepted=len(new), duplicates=len(checkins) - len(new))
+
+    def get_checkins(self, station_id: str) -> list[CheckinEvent]:
+        with self._lock:
+            return sorted(
+                (c for c in self._checkins.values() if c.station_id == station_id),
+                key=lambda checkin: (utc(checkin.ts), checkin.id),
             )

@@ -11,6 +11,8 @@ __pycache__/
 # Local station captures and queues
 /crossing-pairs.jsonl
 /data/checkins.jsonl
+/data/checkin-outbox.sqlite3
+/data/checkin-outbox.sqlite3-*
 /data/station-outbox.sqlite3
 /data/station-outbox.sqlite3-*
 /__pycache__/

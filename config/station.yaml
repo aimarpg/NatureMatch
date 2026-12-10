@@ -23,6 +23,8 @@ checkin:
   poll_s: 0.2
   session_expiry_h: 4          # keep equal to SESSION_EXPIRY_MS in the Android app
   spool: data/checkins.jsonl
+  upload: true                 # send events to the API (POST /checkins); see api_url below
+  outbox: data/checkin-outbox.sqlite3   # queue of events not yet accepted by the API
 
 # Grove 16x2 LCD (White on Blue, JHD1802), used by the LCD diagnostic and by the check-in
 # reader ("Welcome!" / "Goodbye!", shown for at least hold_s seconds).

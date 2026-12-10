@@ -22,7 +22,7 @@ Visitors now sign up (name, email, password) and log in before they see recommen
 
 ## Voluntary check-in (status 3 December 2026)
 
-Visitors can register entry and exit with their activity using the NatureMatch Android app (`android/`). They tap the phone on an M5Stack RFID 2 reader at the entrance. The reader code is in `src/naturematch/station/checkin/` (`python -m naturematch.station.checkin --simulate` runs without hardware). It is written but not tested with a real phone or reader, and the app has not been compiled yet. It works on Android only, and check-ins are kept separate from the people count. See [check-in](docs/checkin.md).
+Visitors can register entry and exit with their activity using the NatureMatch Android app (`android/`). They tap the phone on an M5Stack RFID 2 reader at the entrance. The reader code is in `src/naturematch/station/checkin/` (`python -m naturematch.station.checkin --simulate` runs without hardware). It is written but not tested with a real phone or reader, and the app has not been compiled yet. It works on Android only, and check-ins are kept separate from the people count. Since 10 December 2026 the reader uploads events to the API (`POST /checkins`, `GET /stations/{id}/checkins`) through a retrying local queue; checked with simulated phones and a local API only. See [check-in](docs/checkin.md).
 
 ## Starting Sprint 1
 

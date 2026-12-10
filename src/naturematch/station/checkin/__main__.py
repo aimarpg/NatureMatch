@@ -3,8 +3,10 @@
     python -m naturematch.station.checkin --config config/station.yaml
     python -m naturematch.station.checkin --simulate        # no hardware; simulated phones
 
-Events are appended to a local JSONL spool (default data/checkins.jsonl) and printed.
-Sending them to the API is not implemented yet. The Grove 16x2 LCD, if connected, shows
+Events are appended to a local JSONL spool (default data/checkins.jsonl), printed, and
+uploaded to the API (POST /checkins) through a retrying SQLite outbox
+(data/checkin-outbox.sqlite3). The API URL comes from --api-url, API_URL in
+~/.config/naturematch/station.env, or api_url in the config. The Grove 16x2 LCD, if connected, shows
 "Welcome!" on entry and "Goodbye!" on exit (`lcd:` in the config; --no-lcd to skip it).
 """
 import argparse
@@ -12,6 +14,8 @@ import logging
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from naturematch.common import logging as nmlog
 from naturematch.common.config import load_yaml
@@ -55,10 +59,17 @@ def report(events: list[CheckinEvent]) -> None:
 
 class Station:
     def __init__(self, tracker: SessionTracker, spool: Path,
-                 display: CheckinDisplay | None = None):
+                 display: CheckinDisplay | None = None, uploader=None):
         self.tracker = tracker
         self.spool = spool
         self.display = display
+        self.uploader = uploader       # OutboxSender with a CheckinOutbox, or None
+
+    def _save(self, events: list[CheckinEvent]) -> None:
+        append_spool(self.spool, events)       # local record first, network second
+        report(events)
+        if events and self.uploader is not None:
+            self.uploader.enqueue(events)
 
     def record(self, message: PhoneMessage) -> None:
         now = datetime.now(UTC)
@@ -68,15 +79,12 @@ class Station:
             log.info("repeated entry for an active session: ignored")
         else:
             events.append(event)
-        append_spool(self.spool, events)
-        report(events)
+        self._save(events)
         if self.display is not None:
             self.display.event(event)
 
     def tick(self) -> None:
-        events = self.tracker.expire(datetime.now(UTC))
-        append_spool(self.spool, events)
-        report(events)
+        self._save(self.tracker.expire(datetime.now(UTC)))
 
     def refresh_display(self) -> None:
         if self.display is not None:
@@ -192,6 +200,25 @@ def open_display(lcd_cfg: dict, simulate: bool) -> CheckinDisplay | None:
     return CheckinDisplay(screen, hold)
 
 
+class StationEnvironment(BaseSettings):
+    """API_URL from ~/.config/naturematch/station.env, as for the sensor runner."""
+    model_config = SettingsConfigDict(extra="ignore")
+
+    api_url: str | None = None
+
+
+def open_uploader(api_url: str, outbox_path: Path):
+    from naturematch.station.spool import OutboxSender
+
+    from .upload import CheckinOutbox
+
+    outbox = CheckinOutbox(outbox_path)
+    sender = OutboxSender(outbox, api_url)
+    log.info("check-ins upload to %s/checkins (queue %s, %d waiting)",
+             api_url.rstrip("/"), outbox_path, len(outbox.pending()))
+    return sender
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="NatureMatch check-in reader (RFID 2 + Android app)")
     ap.add_argument("--config", default="config/station.yaml")
@@ -200,6 +227,14 @@ def main() -> None:
                     help="describe each tap step by step; registers nothing")
     ap.add_argument("--spool", help="JSONL file for events (overrides the config)")
     ap.add_argument("--no-lcd", action="store_true", help="do not use the LCD")
+    ap.add_argument("--api-url", help="API base URL (overrides API_URL and the config)")
+    ap.add_argument("--env-file", type=Path,
+                    default=Path.home() / ".config/naturematch/station.env",
+                    help="file with API_URL (default: ~/.config/naturematch/station.env)")
+    ap.add_argument("--no-upload", action="store_true", help="keep events local only")
+    ap.add_argument("--resend-spool", action="store_true",
+                    help="also queue every event already in the spool (safe: the API "
+                         "ignores events it already has)")
     args = ap.parse_args()
     nmlog.setup()
 
@@ -234,7 +269,21 @@ def main() -> None:
     display = None
     if not args.no_lcd and lcd_cfg.get("enabled", True):
         display = open_display(lcd_cfg, args.simulate)
-    station = Station(tracker, spool, display)
+    # Simulated phones are uploaded only when an API URL is given explicitly.
+    uploader = None
+    if not args.no_upload and checkin.get("upload", True) and (args.api_url or not args.simulate):
+        env = StationEnvironment(_env_file=args.env_file.expanduser())
+        api_url = args.api_url or env.api_url or cfg.get("api_url")
+        if api_url:
+            outbox = Path(checkin.get("outbox", "data/checkin-outbox.sqlite3"))
+            uploader = open_uploader(str(api_url), outbox)
+            if args.resend_spool:
+                queued = uploader.outbox.enqueue(load_spool(spool))
+                log.info("queued %d event(s) from %s for upload", queued, spool)
+            uploader.start()
+        else:
+            log.warning("no API URL (set api_url, API_URL or --api-url): events stay local")
+    station = Station(tracker, spool, display, uploader)
     station.tick()
     log.info("station %s, events -> %s", cfg["station_id"], spool)
 
@@ -246,6 +295,12 @@ def main() -> None:
     finally:
         if display is not None:
             display.close()
+        if uploader is not None:
+            uploader.stop()        # one last delivery attempt; the rest stays queued
+            waiting = len(uploader.outbox.pending())
+            if waiting:
+                log.warning("%d check-in event(s) not uploaded yet; they stay in %s and are "
+                            "sent on the next start", waiting, uploader.outbox.path)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,13 @@
 from datetime import UTC, datetime
 from typing import Protocol, TypeVar
 
-from naturematch.common.models import CrossingEvent, IngestionReceipt, Observation
+from naturematch.common.models import (
+    CheckinEvent,
+    CrossingEvent,
+    IngestionReceipt,
+    IngestResponse,
+    Observation,
+)
 
 
 class RecordConflict(Exception):
@@ -29,8 +35,13 @@ class RecordStore(Protocol):
 
     def get_crossings(self, station_id: str) -> list[CrossingEvent]: ...
 
+    # Voluntary NFC check-ins: stored apart from crossings and never counted as occupancy.
+    def save_checkins(self, checkins: list[CheckinEvent]) -> IngestResponse: ...
 
-Record = TypeVar("Record", Observation, CrossingEvent)
+    def get_checkins(self, station_id: str) -> list[CheckinEvent]: ...
+
+
+Record = TypeVar("Record", Observation, CrossingEvent, CheckinEvent)
 
 
 def new_records(records: list[Record], existing: dict[str, Record], kind: str) -> list[Record]:
