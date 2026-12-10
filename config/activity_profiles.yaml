@@ -1,17 +1,25 @@
-# Activity profiles used by assessment/scoring.py (not implemented yet).
-# Weights apply to normalised measurements and sum to 1.0 per activity.
-# prefers_busy: true  -> a higher occupancy estimate improves the score.
-# prefers_busy: false -> a lower occupancy estimate improves the score.
-# Essential requirements (step-free route, tables, benches) are NOT weights:
-# they are checked by assessment/access_filter.py before any ranking.
-# The four activities added on 2026-11-26 (exercising, picnicking, relaxing,
-# family_play) use provisional weights that still need team review.
+# Provisional rules. Each curve gives the outer bounds and the preferred range
+# as [low, preferred_low, preferred_high, high] in the observation's units.
 quiet_studying:
-  weights: {noise: 0.45, light: 0.20, occupancy: 0.25, temperature: 0.10}
-  prefers_busy: false
+  minimum_score: 60
+  rules:
+    noise:       {weight: 0.45, curve: [0, 0, 150, 1000]}
+    light:       {weight: 0.15, curve: [0, 500, 1400, 4095]}
+    occupancy:   {weight: 0.25, curve: [0, 0, 4, 20]}
+    temperature: {weight: 0.10, curve: [10, 18, 24, 34]}
+    humidity:    {weight: 0.05, curve: [10, 35, 65, 95]}
+
 socialising:
-  weights: {occupancy: 0.50, temperature: 0.25, noise: 0.05, light: 0.20}
-  prefers_busy: true
+  minimum_score: 60
+  rules:
+    occupancy:   {weight: 0.45, curve: [0, 10, 18, 35]}
+    temperature: {weight: 0.25, curve: [10, 18, 25, 34]}
+    noise:       {weight: 0.05, curve: [0, 0, 900, 2500]}
+    light:       {weight: 0.20, curve: [0, 450, 1600, 4095]}
+    humidity:    {weight: 0.05, curve: [10, 35, 65, 95]}
+
+# Provisional weights for the additional web and NFC activity IDs.
+# These activities still need curves before they can be scored by the API.
 exercising:
   weights: {occupancy: 0.40, temperature: 0.35, light: 0.15, noise: 0.10}
   prefers_busy: false

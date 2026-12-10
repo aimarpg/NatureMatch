@@ -5,7 +5,7 @@ IoT station (Raspberry Pi 5) + API + activity assessment + Grafana. See `docs/`.
 - `src/naturematch/station`    sensors, entrance counting and local feedback (Pi scaffold)
 - `src/naturematch/common`     shared data model (Observation, Quality, units)
 - `src/naturematch/service`    HTTP/JSON API and InfluxDB storage
-- `src/naturematch/assessment` access filter + activity profiles (pure logic)
+- `src/naturematch/assessment` activity profiles, access filtering and recommendation scoring
 - `src/naturematch/web`        static web UI (plain HTML/CSS/JS, no build step), served by the API (`/index.html`; `/` is the API's Swagger page)
 - `deploy/`                    systemd units and Docker Compose for the API and InfluxDB
 
@@ -38,7 +38,9 @@ NatureMatch is a proposed Internet of Things system to help people choose nearby
 
 **Project status: prototype software.** The environmental station runner queues
 observations in SQLite and sends them to the API. In Docker Compose the API
-stores observations and confirmed crossings in InfluxDB. The software
+stores observations and confirmed crossings in InfluxDB. The API can rank
+registered places for quiet studying or socialising from their latest readings.
+Accessibility is currently unknown. The software
 tests use simulated readings or mocked hardware. Physical operation of the full
 pipeline and sensor calibration still require validation. This README summarizes
 the [project proposal](Documents/IoTChallenge.pdf).
@@ -344,11 +346,13 @@ The HTTP handlers live together in
 | POST | `/batches` | Send crossings and observations for a single station. |
 | GET | `/stations/{station_id}/latest` | Read the latest received observation per metric. |
 | GET | `/stations/{station_id}/crossings` | Read confirmed crossings in timestamp order. |
+| GET | `/recommendations?activity=quiet_studying` | Assess registered places and return the best suitable candidate. |
 | GET | `/health` | Check whether the API process is responding. |
 
 These paths replace the earlier `/api/v1` routes. Update the API and station
 software together. The station still takes the same base URL with `--api-url`.
-The assessment endpoint is planned.
+See [recommendations and the two-place demo](docs/recommendations.md) for the
+request format, scoring rules and commands.
 
 #### Run the environmental station on the Pi
 
@@ -412,7 +416,9 @@ For a Compose API on an isolated LAN, see [server binding](docs/installation.md#
 Run the ultrasonic pipeline in a second terminal. The paired reader emits
 distance samples and the counter uses the order in which the two zones become
 occupied to confirm entries and exits. It sends a crossing event and an
-occupancy observation to `POST /batches`. Its retry queue,
+occupancy observation to `POST /batches`. While it keeps receiving samples,
+it also publishes the current count at least once per minute between crossings,
+preserving any stale quality status. Its retry queue,
 `data/station-outbox.sqlite3`, is separate from the environmental queue.
 Use the same station ID for both processes to see occupancy and environmental
 observations in one latest-reading response. Voluntary NFC check-ins are

@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -30,6 +32,7 @@ def test_openapi_documents_the_supported_routes(c):
     paths = c.get("/openapi.json").json()["paths"]
     assert set(paths) == {
         "/health",
+        "/recommendations",
         "/observations",
         "/batches",
         "/stations/{station_id}/latest",
@@ -295,3 +298,117 @@ def test_crossing_event_id_conflict_is_rejected(c):
 
     assert response.status_code == 409
     assert c.get("/stations/counter-c/crossings").json()[0]["direction"] == "in"
+
+
+def submit_conditions(client, station_id, *, people, noise, quality="simulated", age=0):
+    values = {
+        "occupancy": (people, "people"),
+        "noise": (noise, "ADC counts"),
+        "light": (800, "ADC counts"),
+        "temperature": (22, "C"),
+        "humidity": (52, "%"),
+    }
+    ts = datetime.now(UTC) - timedelta(seconds=age)
+    observations = [
+        Observation(station_id=station_id, metric=metric, value=value,
+                    unit=unit, quality=quality, ts=ts).model_dump(mode="json")
+        for metric, (value, unit) in values.items()
+    ]
+    assert client.post("/batches", json={"observations": observations}).status_code == 202
+
+
+@pytest.mark.parametrize(("activity", "winner"), [
+    ("quiet_studying", "demo-campus"),
+    ("socialising", "demo-plaza"),
+])
+def test_recommendations_rank_both_demo_places_for_the_selected_activity(c, activity, winner):
+    submit_conditions(c, "demo-campus", people=2, noise=100)
+    submit_conditions(c, "demo-plaza", people=14, noise=850)
+
+    response = c.get("/recommendations", params={"activity": activity, "demo": True})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["recommended_place_id"] == winner
+    assert {place["place_id"] for place in result["assessments"]} == {"demo-campus", "demo-plaza"}
+    first, second = result["assessments"]
+    assert first["score"] > second["score"]
+    assert first["accessibility"] == "unknown"
+    assert first["factors"]["noise"]["observation"]["quality"] == "simulated"
+    assert first["factors"]["noise"]["observation"]["unit"] == "ADC counts"
+
+
+def test_recommendations_keep_simulated_inputs_out_of_live_results(c):
+    submit_conditions(c, "demo-campus", people=2, noise=100)
+    submit_conditions(c, "NM-01", people=2, noise=100)
+
+    result = c.get("/recommendations?activity=quiet_studying").json()
+    assert result["recommended_place_id"] is None
+    only, = result["assessments"]
+    assert only["station_id"] == "NM-01"
+    assert only["status"] == "insufficient_data"
+    assert only["factors"]["occupancy"]["status"] == "simulated"
+
+
+def test_recommendations_can_recommend_one_monitored_place(c):
+    submit_conditions(c, "NM-01", people=2, noise=100, quality="experimental")
+
+    result = c.get("/recommendations?activity=quiet_studying").json()
+    assert result["recommended_place_id"] == "NM-01"
+    only, = result["assessments"]
+    assert only["score"] == 100
+    assert only["factors"]["occupancy"]["observation"]["quality"] == "experimental"
+
+
+def test_recommendations_do_not_rank_stale_or_missing_readings(c):
+    submit_conditions(c, "demo-campus", people=2, noise=100, age=661)
+
+    result = c.get("/recommendations?activity=quiet_studying&demo=true").json()
+    assert result["recommended_place_id"] is None
+    campus, plaza = result["assessments"]
+    assert campus["score"] is None
+    assert campus["factors"]["occupancy"]["status"] == "stale"
+    assert plaza["factors"]["occupancy"]["status"] == "missing"
+
+
+def test_recommendations_can_decline_a_place_with_fresh_but_poor_conditions(c):
+    submit_conditions(c, "NM-01", people=30, noise=2500, quality="experimental")
+
+    result = c.get("/recommendations?activity=quiet_studying").json()
+    assert result["recommended_place_id"] is None
+    only, = result["assessments"]
+    assert only["status"] == "below_threshold"
+    assert only["score"] == 30
+
+
+def test_recommendations_reject_unknown_activity(c):
+    response = c.get("/recommendations?activity=unknown")
+    assert response.status_code == 422
+    assert "quiet_studying" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(("overrides", "status"), [
+    ({"value": "NaN"}, "invalid"),
+    ({"quality": "stale"}, "stale"),
+    ({"unit": "percent"}, "unexpected_unit"),
+    ({"ts": (datetime.now(UTC) + timedelta(days=1)).isoformat()}, "future"),
+])
+def test_recommendations_preserve_unusable_reading_status(c, overrides, status):
+    submit_conditions(c, "NM-01", people=2, noise=100, quality="experimental", age=2)
+    newer = {
+        "station_id": "NM-01",
+        "metric": "occupancy",
+        "value": 2,
+        "unit": "people",
+        "ts": (datetime.now(UTC) - timedelta(seconds=1)).isoformat(),
+        **overrides,
+    }
+    assert c.post("/observations", json=[newer]).status_code == 202
+
+    response = c.get("/recommendations?activity=quiet_studying")
+    assert response.status_code == 200
+    result = response.json()
+    assert result["recommended_place_id"] is None
+    only, = result["assessments"]
+    assert only["factors"]["occupancy"]["status"] == status
+    if status == "invalid":
+        assert only["factors"]["occupancy"]["observation"]["value"] is None

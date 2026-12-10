@@ -10,6 +10,8 @@ from naturematch.station.counter.crossing import ZoneCrossingDetector
 from naturematch.station.counter.occupancy import Occupancy
 from naturematch.station.spool import OutboxSender, SQLiteOutbox
 
+OCCUPANCY_SNAPSHOT_INTERVAL_MS = 60_000
+
 ZONE_NAMES = {(False, False): "clear", (True, False): "a",
               (True, True): "both", (False, True): "b"}
 
@@ -53,7 +55,9 @@ def _occupied(sensor, previous, enter_cm, clear_cm, sample_quality):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", help="Station YAML for ultrasonic pins (defaults: BCM 5 and 18)")
+    parser.add_argument(
+        "--config", help="Station YAML for ultrasonic pins (defaults: BCM 5 and 18)"
+    )
     parser.add_argument("--simulate", action="store_true", help="Generate one entry and one exit")
     parser.add_argument("--demo-station-id", default="demo-crossings",
                         help="Station ID in simulation mode (default: demo-crossings)")
@@ -94,7 +98,7 @@ def main(argv=None):
     station_id, previous_ms = None, None
     a, b = None, None
     stale = False
-    initial_snapshot_sent = False
+    last_snapshot_ms = None
     sample_quality = Quality.SIMULATED if args.simulate else Quality.EXPERIMENTAL
     if args.simulate:
         records = _simulated_pairs(
@@ -132,7 +136,8 @@ def main(argv=None):
                 outer, inner = record["sensors"]
                 if (outer["pin_bcm"], inner["pin_bcm"]) != pins:
                     raise ValueError(
-                        f"expected sensors on BCM {pins[0]} (A) and BCM {pins[1]} (B), in that order"
+                        f"expected sensors on BCM {pins[0]} (A) and BCM {pins[1]} (B), "
+                        "in that order"
                     )
 
                 gap = (previous_ms is not None
@@ -166,7 +171,8 @@ def main(argv=None):
                 "quality": occupancy_quality,
             }
             if sender is not None and (
-                not initial_snapshot_sent
+                last_snapshot_ms is None
+                or now_ms - last_snapshot_ms >= OCCUPANCY_SNAPSHOT_INTERVAL_MS
                 or crossing in ("in", "out")
                 or (stale and not was_stale)
             ):
@@ -184,7 +190,7 @@ def main(argv=None):
                     quality=occupancy_quality,
                 )
                 sender.enqueue(IngestionBatch(events=event, observations=[observation]))
-                initial_snapshot_sent = True
+                last_snapshot_ms = now_ms
             print(json.dumps(record, allow_nan=False), flush=True)
     except KeyboardInterrupt:
         return 130
