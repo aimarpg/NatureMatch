@@ -3,4 +3,7 @@ providers:
   - name: naturematch
     folder: NatureMatch
     type: file
-    options: {path: /var/lib/grafana/dashboards}
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

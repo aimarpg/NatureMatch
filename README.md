@@ -7,10 +7,10 @@ IoT station (Raspberry Pi 5) + API + activity assessment + Grafana. See `docs/`.
 - `src/naturematch/service`    HTTP/JSON API and InfluxDB storage
 - `src/naturematch/assessment` activity profiles, access filtering and recommendation scoring
 - `src/naturematch/web`        static web UI (plain HTML/CSS/JS, no build step), served by the API (`/index.html`; `/` is the API's Swagger page)
-- `deploy/`                    systemd units and Docker Compose for the API and InfluxDB
+- `deploy/`                    systemd units and Docker Compose for the API, Grafana and optional local InfluxDB
 
 See the [local Docker Compose setup](docs/installation.md#local-api-and-influxdb-on-docker-desktop)
-to start the API and InfluxDB together and view simulated test readings.
+to start the API and Grafana against the configured InfluxDB and view station readings.
 
 ## Visitor web UI (status 26 November 2026)
 
@@ -38,12 +38,14 @@ NatureMatch is a proposed Internet of Things system to help people choose nearby
 
 **Project status: prototype software.** The environmental station runner queues
 observations in SQLite and sends them to the API. In Docker Compose the API
-stores observations and confirmed crossings in InfluxDB. The API can rank
-registered places for quiet studying or socialising from their latest readings.
-Accessibility is currently unknown. The software
-tests use simulated readings or mocked hardware. Physical operation of the full
-pipeline and sensor calibration still require validation. This README summarizes
-the [project proposal](Documents/IoTChallenge.pdf).
+stores observations and confirmed crossings in InfluxDB; Grafana is provisioned
+with a station operations dashboard. The API can rank registered places for
+quiet studying or socialising from their latest readings. Accessibility is
+currently unknown. The API-to-InfluxDB-to-Grafana path has been checked using
+clearly labelled demo records. The software tests use simulated readings or
+mocked hardware. Physical operation of the full pipeline, manual count
+validation and sensor calibration still require validation. This README
+summarizes the [project proposal](Documents/IoTChallenge.pdf).
 
 ## Purpose and intended users
 
