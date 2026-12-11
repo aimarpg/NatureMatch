@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Look and feel copied from the visitor web UI (style.css). Colours: colors.xml. -->
+<resources>
+    <dimen name="touch_target">48dp</dimen>
+    <dimen name="grid_gap">8dp</dimen>
+
+    <style name="Theme.NatureMatch" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorSurface">@color/surface</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <!-- Web .pill: white with a thin border; selected = dark ink fill. -->
+    <style name="Widget.NatureMatch.Pill" parent="Widget.Material3.Chip.Filter">
+        <item name="chipBackgroundColor">@color/pill_bg</item>
+        <item name="chipStrokeColor">@color/pill_stroke</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="chipCornerRadius">22dp</item>
+        <item name="chipMinHeight">44dp</item>
+        <item name="chipStartPadding">8dp</item>
+        <item name="chipEndPadding">8dp</item>
+        <item name="checkedIconVisible">false</item>
+        <item name="chipIconVisible">false</item>
+        <item name="rippleColor">@color/control_line</item>
+        <item name="android:textColor">@color/pill_text</item>
+        <item name="android:textAppearance">@style/TextAppearance.NatureMatch.Pill</item>
+    </style>
+
+    <style name="TextAppearance.NatureMatch.Pill" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/pill_text</item>
+    </style>
+
+    <!-- Web .primary: tall green button with 16dp corners. -->
+    <style name="Widget.NatureMatch.Button.Primary" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/primary_bg</item>
+        <item name="android:textColor">@color/primary_text</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">16dp</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <!-- Web .btn-light: white pill with a thin border. -->
+    <style name="Widget.NatureMatch.Button.Light" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="backgroundTint">@color/surface</item>
+        <item name="strokeColor">@color/control_line</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:minHeight">@dimen/touch_target</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">24dp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <!-- Web .btn-dark: dark ink pill. -->
+    <style name="Widget.NatureMatch.Button.Dark" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/ink</item>
+        <item name="android:textColor">@color/white</item>
+        <item name="android:minHeight">@dimen/touch_target</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">24dp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+
+    <!-- Web .intro h1 -->
+    <style name="TextAppearance.NatureMatch.Title" parent="">
+        <item name="android:textSize">32sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:letterSpacing">-0.03</item>
+        <item name="android:lineSpacingMultiplier">1.05</item>
+    </style>
+
+    <!-- Web .group-label -->
+    <style name="TextAppearance.NatureMatch.GroupLabel" parent="">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/muted</item>
+    </style>
+
+    <!-- Web .results-head h2 -->
+    <style name="TextAppearance.NatureMatch.Heading" parent="">
+        <item name="android:textSize">20sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:letterSpacing">-0.02</item>
+    </style>
+
+    <!-- Web .sub-h -->
+    <style name="TextAppearance.NatureMatch.SubHeading" parent="">
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/ink</item>
+    </style>
+
+    <!-- Web .badge -->
+    <style name="Widget.NatureMatch.Badge" parent="">
+        <item name="android:textSize">12sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <!-- Web .switch-row: label left, grey/green switch right, 52dp tall -->
+    <style name="Widget.NatureMatch.SwitchRow" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="android:minHeight">52dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="thumbTint">@color/white</item>
+        <item name="trackTint">@color/switch_track</item>
+        <item name="trackDecorationTint">@android:color/transparent</item>
+    </style>
+
+    <!-- Web .field label -->
+    <style name="TextAppearance.NatureMatch.FieldLabel" parent="">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/ink</item>
+    </style>
+
+    <!-- Web .input: white, 14dp corners, label above (no floating hint) -->
+    <style name="Widget.NatureMatch.TextField" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="hintEnabled">false</item>
+        <item name="boxBackgroundColor">@color/surface</item>
+        <item name="boxStrokeColor">@color/field_stroke</item>
+        <item name="boxStrokeWidth">1dp</item>
+        <item name="boxStrokeWidthFocused">2dp</item>
+        <item name="boxStrokeErrorColor">@color/bad_ink</item>
+        <item name="errorTextColor">@color/bad_ink</item>
+        <item name="errorIconDrawable">@null</item>
+        <item name="endIconTint">@color/muted</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.NatureMatch.Field</item>
+    </style>
+
+    <style name="ShapeAppearance.NatureMatch.Field" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">14dp</item>
+    </style>
+
+    <!-- Small light button for "Log out" (web .btn-light.btn-small) -->
+    <style name="Widget.NatureMatch.Button.Light.Small">
+        <item name="android:textSize">13sp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+    </style>
+</resources>

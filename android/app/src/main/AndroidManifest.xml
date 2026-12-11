@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- INTERNET: accounts, live recommendations and linking check-in sessions to the account, all
+     with the NatureMatch API over HTTPS (BuildConfig.API_URL; cleartext stays disabled).
+     The station's reader still receives only the activity and the random visit code. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.NFC" />
+    <!-- Optional: recommendations work on any phone. The check-in screen checks for NFC card
+         emulation at runtime and explains when the phone is not supported. -->
+    <uses-feature
+        android:name="android.hardware.nfc.hce"
+        android:required="false" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.NatureMatch">
+
+        <!-- Log in / sign up: start screen. Accounts are stored by the NatureMatch API (docs/accounts.md). -->
+        <activity
+            android:name=".LoginActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Recommendations (same layout as the web), live from the API or simulated demo data. Needs a session. -->
+        <activity
+            android:name=".HomeActivity"
+            android:exported="false" />
+
+        <!-- Voluntary check-in, opened from the recommendations screen. -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="false"
+            android:parentActivityName=".HomeActivity" />
+
+        <service
+            android:name=".CheckinApduService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NFC_SERVICE">
+            <intent-filter>
+                <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.nfc.cardemulation.host_apdu_service"
+                android:resource="@xml/apduservice" />
+        </service>
+    </application>
+</manifest>

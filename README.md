@@ -1,142 +1,378 @@
 # NatureMatch
-IoT station (Raspberry Pi 5) + API + activity assessment + Grafana. See `docs/`.
 
-## Layout
-- `src/naturematch/station`    sensors, IR counter, LED  (runs on the Pi)
-- `src/naturematch/common`     shared data model (Observation, Quality, units)
-- `src/naturematch/service`    HTTP/JSON API + InfluxDB persistence
-- `src/naturematch/assessment` access filter + activity profiles (pure logic)
-- `src/naturematch/web`        static web UI
-- `deploy/`                    systemd units, Docker stack (InfluxDB, Grafana)
+NatureMatch helps people choose a green space that suits their activity. A Raspberry Pi at the entrance estimates occupancy and measures local conditions. The visitor web app and Android app explain recommendations for **quiet studying** and **socialising**. A Grafana dashboard shows station readings and crossing history for operators.
 
-## Starting Sprint 1
+[Hardware](#hardware-and-connections) · [Code structure](#code-structure) · [Start the server](#start-the-server) · [Run the full station](#run-the-full-station-on-the-pi) · [Inspect data](#inspect-data) · [Wiki page source](docs/wiki/Project-overview.md)
 
-Follow the [Sprint 1 task guide](docs/scrum/sprint-1.md) for the setup tasks, sensor tests and starting order. The existing scaffold and its commands need to be checked in [#47](https://github.com/aimarpg/NatureMatch/issues/47) before they are presented as verified installation instructions.
+## How the prototype works
 
-**Hardware update (15 November 2026):** the available counting hardware is two ultrasonic distance sensors, replacing the proposal's infrared pairs. The reported inventory also includes light, temperature/humidity, sound and an NFC reader. See the [wiring and pin inventory](docs/hardware/pin-inventory.md) for proposed socket reservations, required model/voltage checks and the revised counting test approach. Exact module revisions and Pi 5 driver compatibility remain unverified. The original PDFs and infrared scaffold have not been converted into an ultrasonic implementation; descriptions of infrared below refer to the original proposal. NFC remains optional for the MVP, and availability of the planned LED bar and activity selector is unconfirmed.
+1. **Count crossings.** Two ultrasonic sensors monitor successive zones in a sheltered, single-file passage. An entry follows `clear → A → both → B → clear`. An exit follows the reverse sequence. The counter updates an estimate from a known starting headcount. Estimating occupancy for an entire area requires covering every entrance. If the count is stale or a crossing is missed, reconcile it against a manual headcount before restarting.
+2. **Measure conditions.** The environmental process samples temperature, relative humidity, light and noise every 10 seconds by default. Each observation carries a record ID, station ID, UTC timestamp, metric, value, unit and quality. Failed readings carry a null value and a quality flag. Noise and occupancy are independent inputs. Sound and light are experimental ADC counts, with no conversion to dB or lux. The station stores no audio.
+3. **Synchronise and explain.** Separate Pi processes queue environmental observations, crossing batches and optional NFC events locally. They use HTTP/JSON to upload them and retry delivery with the original record IDs and timestamps. FastAPI stores the records in InfluxDB in the Compose setup. Grafana reads that history. The recommendation API scores places from usable recent readings and returns the readings and reasons behind the scores. The visitor apps exclude places with unmet must-haves from suitable results and show unknown access separately. The live place registry currently has one candidate (`NM-01`, Campus garden) with unknown access and facilities. The presence of tables or benches gives no indication of whether one is free.
+4. **Offer voluntary check-in.** A visitor prepares an activity in the Android app then taps the reader to check in or out. The LCD shows prompts and welcome or goodbye messages. Sessions end at check-out or expire after four hours by default. Check-in totals are displayed separately from occupancy and never affect the count or recommendations. The summary can associate a tap with a following crossing in the same direction within 20 seconds. This timing heuristic cannot identify a visitor or close a session from an anonymous exit. See [check-in](docs/checkin.md) and [recommendations](docs/recommendations.md).
 
-# Project description
+**Scope and evidence.** The software implements these paths as a course prototype. Repository notes report demo data through API → InfluxDB → Grafana, software checks with simulated readings and a successful Android build. Manual count accuracy, environmental calibration and end-to-end operation with a physical Pi, phone and reader still need validation. The [proposal](Documents/IoTChallenge.pdf) and [initial plan](Documents/Project%20Initial%20Plan.pdf) specify infrared counting and an LED bar. The current hardware design uses ultrasonic counting and an LCD. The prototype login requirement and account-linked NFC visits change the proposal's account-free, anonymous design and await team approval. See [accounts](docs/accounts.md).
 
-**IoT for reconnecting with nature** · IoT Challenge 2026–27
+## Hardware and connections
 
-NatureMatch is a proposed Internet of Things system to help people choose nearby green spaces that suit their intended activity, available time, preferences and access needs. Connected monitoring stations would measure visitor movements and environmental conditions, while a web application would turn those measurements into explained recommendations for studying, running, relaxing or meeting others outdoors.
+The station is a **Raspberry Pi 5 with a Grove Base Hat**. The table shows the settings in [station YAML](config/station.example.yaml). Before powering up, verify the module revision, socket pinout, voltage and signal levels, and Pi 5 driver support against the [wiring inventory](docs/hardware/pin-inventory.md). Disconnect power before changing connections.
 
-**Project status: proposal and planning, with an initial repository scaffold.** The hardware, software and features described below are planned work, not validated capabilities. This README summarizes the [project proposal](Documents/IoTChallenge.pdf).
+| Component | Configured connection on the Base Hat | Role |
+| --- | --- | --- |
+| Grove Ultrasonic Distance Sensor V2.0, A | D5, BCM GPIO 5 | Outside detection zone |
+| Grove Ultrasonic Distance Sensor V2.0, B | D18, BCM GPIO 18 | Inside detection zone |
+| Digital DHT temperature/humidity sensor | D16, BCM GPIO 16 | Temperature in °C and relative humidity in %. The config selects DHT11. The driver also supports DHT22. |
+| Analog Grove sound sensor | A0, HAT ADC channel 0, I²C address `0x08` | Raw noise response. Exact module revision is unconfirmed. |
+| Grove Light Sensor V1.2 | A2, HAT ADC channel 2, I²C address `0x08` | Raw light response |
+| M5Stack Unit RFID 2 (WS1850S), optional | Grove I²C, bus 1, address `0x28` | Reads voluntary Android NFC taps |
+| Grove 16×2 white-on-blue LCD (JHD1802), actuator | Grove I²C, bus 1, address `0x3E` | Local check-in feedback |
 
-## Purpose and intended users
+D sockets use BCM GPIO numbers. A sockets use HAT ADC channels. The LCD and RFID reader share the I²C bus (SDA on BCM 2 and SCL on BCM 3). The Pi uses the network to reach the API. UV, gas sensing and a separate activity selector are outside the current station setup.
 
-Knowing where a park is does not tell someone whether its current conditions suit their plans. NatureMatch aims to reduce that uncertainty so students, university staff and citizens can make nearby nature part of everyday life. The initial setting is campus gardens and green spaces in Bilbao, with a longer-term vision of supporting additional parks and institutions.
+## Code structure
 
-The proposed service has two audiences:
-
-- **Visitors:** a browser-based application to find suitable places, understand the reasons for a recommendation and then put the screen away.
-- **University and park managers:** a separate dashboard to inspect aggregate visitor estimates, environmental measurements and historical trends.
-
-For example, a student with a break between classes could look for a quiet place to study within a short journey, requiring step-free access and tables. NatureMatch would first check recorded access and facility information, then rank suitable places using available measurements. It would explain the result, show when readings were taken and clarify that the presence of tables does not guarantee a free table.
-
-## What the system would do
-
-### Estimate occupancy
-
-Two infrared transmitter/receiver pairs at an entrance would detect the order in which their beams are interrupted. Software on a Raspberry Pi would use those sequences to estimate entries and exits and maintain an occupancy estimate from a known initial count.
-
-This estimate must be validated against manual observations. Occupancy for an entire area requires coverage of every entrance; the initial field test is limited to one entrance in a controlled setting. Missed crossings or interruptions in sensing would require reconciliation of the count.
-
-### Measure local conditions
-
-Grove sensors would collect temperature, humidity, sound level, light, UV and air-quality-related readings. Records would include timestamps, units and quality information so the interface can distinguish current, stale and unavailable data. Occupancy and noise would remain separate measurements.
-
-The exact modules and their calibration will determine which claims are possible. The proposed Grove gas sensor provides a qualitative response, not pollutant concentrations or an official Air Quality Index. The UV sensor provides an approximate indicator, not an official UV Index. Noise readings need calibration before being presented as reliable decibel values.
-
-### Recommend places by activity and access needs
-
-The recommendation process would first check essential requirements, such as step-free access, path surfaces and rest facilities, against surveyed place information. It would then rank compatible places with activity-specific preferences: quiet studying, for example, would place different weight on noise and busyness than socializing.
-
-Recommendations would explain their reasons and data limitations. Unknown access characteristics would need to remain explicit rather than being presented as verified suitability. Public weather, environmental and place data could complement station readings, with Euskalmet, Open Data Euskadi and Bilbao Open Data identified in the proposal as potential sources.
-
-### Support optional activity check-ins
-
-If time permits, an NFC reader and activity selector would allow visitors to register their intended activity voluntarily. Temporary sessions would end through check-out or expiry.
-
-**Estimated visitors and active voluntary check-ins are different quantities.** Check-ins would never be added to the infrared occupancy estimate. An anonymous infrared exit cannot identify which activity session to close, and participation does not represent everyone at the location.
-
-## Initial scope
-
-The course minimum viable product (MVP) would demonstrate a complete sensing, analysis and feedback cycle using one Raspberry Pi station and a controlled entrance test.
-
-| Area | Planned course scope |
+| Path | Responsibility |
 | --- | --- |
-| Station | Raspberry Pi 5, suitable Grove interfaces, two infrared pairs and environmental sensors |
-| Local processing | Python crossing logic, occupancy estimates, timestamped measurements and local storage |
-| Communication | Wi-Fi and an HTTP/REST interface exchanging JSON; periodic browser updates |
-| Storage and monitoring | InfluxDB and a local Grafana dashboard for live and historical station data |
-| Visitor application | Activity, time, distance and access inputs; explained recommendations with visible data freshness |
-| Local feedback | LED bar providing feedback without requiring a phone |
-| Optional addition | NFC reader, compatible test cards/tags, activity selector and temporary check-in sessions |
-| Validation | Manual counting comparisons, sensor checks and a short, supervised, sheltered field test |
+| [`src/naturematch/station/`](src/naturematch/station/) | Pi entry points, sensor adapters, crossing logic, LCD driver, NFC sessions and SQLite upload queues |
+| [`src/naturematch/tools/`](src/naturematch/tools/) | Paired ultrasonic reader, people counter, standalone diagnostics and demo publisher |
+| [`src/naturematch/common/`](src/naturematch/common/) | Shared record models, units, quality statuses and configuration |
+| [`src/naturematch/service/`](src/naturematch/service/) | FastAPI routes, InfluxDB storage, check-in summaries and SQLite visitor accounts |
+| [`src/naturematch/assessment/`](src/naturematch/assessment/) | Activity scoring and explanations |
+| [`src/naturematch/web/static/`](src/naturematch/web/static/) | Browser UI served by FastAPI (HTML, CSS and JavaScript with no build step) |
+| [`android/`](android/) | Kotlin visitor app, API client and NFC card emulation |
+| [`config/`](config/) | Station settings, place registry and activity profiles |
+| [`deploy/`](deploy/) | Docker Compose, Grafana provisioning and systemd service templates |
+| [`tests/`](tests/) | Unit, integration and Pi hardware checks |
 
-The initial prototype would use mains power and a suitable USB-C supply. Hardware interfaces, voltages, connectivity, sensor placement and actual energy use must be checked during implementation.
+## Start the server
 
-### Beyond the initial MVP
+On the API host, use Docker with Compose v2 and run these commands from the repository root. Create an ignored `.env` file with your InfluxDB 2.x endpoint (reachable from the containers), organisation, bucket and token. Use the same database for Grafana and the API.
 
-The following belong to the wider vision or need separate validation:
-
-- A network of stations covering multiple parks and all entrances of monitored areas.
-- MQTT communication between stations and a central service, with LoRaWAN for suitable remote nodes.
-- ThingsBoard, Grafana Cloud or other managed infrastructure when scale justifies it.
-- Battery or solar operation, subject to a measured energy budget and continuous counting requirements.
-- Permanent outdoor installations with tested weather protection and secure mounting.
-- Richer forecasting and additional interface accessibility features, such as screen-reader support and text alternatives to audio, identified as add-ons in the proposal.
-
-Individual bench and table availability is outside the MVP. The prototype would also not provide certified environmental measurements or guaranteed occupancy accuracy.
-
-## Proposed architecture
-
-```mermaid
-flowchart LR
-    IR[Two infrared pairs] --> PI[Raspberry Pi 5 / Python]
-    ENV[Environmental sensors] --> PI
-    NFC[Optional NFC and activity selector] --> PI
-    PI --> LOCAL[Local storage]
-    PI --> LED[LED bar]
-    PI <-->|Wi-Fi / HTTP / JSON| API[HTTP/REST service]
-    PLACE[Surveyed place data and optional open data] --> REC[Access filtering and activity ranking]
-    API <--> REC
-    API --> DB[InfluxDB]
-    DB --> GRAF[Grafana / management dashboard]
-    WEB[Visitor web application] <-->|HTTP / JSON| API
+```dotenv
+NM_INFLUX_URL=https://influx.example.org
+NM_INFLUX_ORG=naturematch
+NM_INFLUX_BUCKET=observations
+NM_INFLUX_TOKEN=<bucket-read-write-token>
+GRAFANA_INFLUX_URL=https://influx.example.org
+GRAFANA_INFLUX_ORG=naturematch
+GRAFANA_ADMIN_PASSWORD=<choose-a-password>
 ```
 
-This is a logical design; the final service layout and web framework have not been selected. A local demonstration could operate without Internet access, while external data integrations or remotely hosted services would require connectivity. The station is intended to keep processing crossings and storing records during network interruptions while powered, then synchronize with timestamps and unique record identifiers to avoid duplicate processing.
+For a new local database, start and initialise the optional `local-influx` service first, then set both InfluxDB URLs to `http://influxdb:8086`. See [one-time database setup](docs/installation.md#one-time-database-setup).
 
-## Privacy and responsible deployment
+```bash
+docker compose --env-file .env -f deploy/docker/compose.yml up -d --build --wait \
+  && curl -fsS http://127.0.0.1:8000/health
+```
 
-The proposal calls for anonymous infrared counting, sound-level measurements without recording or transmitting audio, and voluntary NFC sessions using temporary identifiers. No camera-based monitoring is planned. The visitor application is intended to work without an account; location filtering would take place on the user's device without storing location, and personal access requirements would not be exposed to other visitors.
-
-HTTP is proposed for controlled tests on an isolated local network. Deployment beyond that environment would require HTTPS, authenticated administration and device credentials; future MQTT connections would use TLS. These are design requirements to implement and verify, not current security guarantees.
-
-Environmental goals include modular, repairable hardware, measured power consumption, responsible end-of-life handling and placement that avoids disturbing wildlife. LED feedback would be dimmed and switched off at night.
-
-## Planned development stages
-
-The proposal originally outlined five stages. The later [initial project plan](Documents/Project%20Initial%20Plan.pdf) narrows that sequence to three dated sprints, which the GitHub backlog follows. These remain planned outcomes, not completed milestones.
-
-| Sprint | Planned outcome |
+| Default address on the API host | What to open |
 | --- | --- |
-| 1 · 3–17 November 2026 | Set up the project and board, test the selected sensors and LED, define shared records, compare entrance counts with manual observations and show local station status |
-| 2 · 17 November–3 December 2026 | Connect station acquisition to HTTP/JSON, storage, Grafana and a simple interface for quiet studying and socialising with access checks |
-| 3 · 3–11 December 2026 | Validate the integrated prototype, check reproducible setup and prepare documentation, the release and submission |
+| `http://127.0.0.1:8000/index.html` | Visitor web app. Use `?demo=1` for the labelled simulated view. |
+| `http://127.0.0.1:8000/docs` | Swagger UI for API requests and response schemas |
+| `http://127.0.0.1:8000/health` | API readiness and storage access. Expect `{"status":"ok"}`. |
+| `http://127.0.0.1:3000` | Grafana. Open **NatureMatch / Park operations**. |
 
-The dated plan selects infrared, temperature/humidity, noise and light for Sprint 1; UV, gas sensing and NFC remain optional. See the [Sprint 1 task guide](docs/scrum/sprint-1.md) for the issue list and module boundaries.
+These addresses assume the default port and loopback binding. A Pi on another host needs a reachable API URL. Use plain HTTP only on a controlled, isolated test network. Device ingestion and operational data endpoints lack authentication, so keep them away from public networks. See [network setup](docs/installation.md#local-api-and-influxdb-on-docker-desktop) and [Android API configuration](docs/accounts.md#running-it).
 
-## Repository and getting started
+### Try the API without Docker or a Pi
 
-The repository contains project documentation and an initial source, configuration and tooling scaffold, including test files and unfinished sensor adapters. This supersedes the earlier documentation-only description; those files do not establish a working or hardware-validated application. Setup, wiring, execution and test instructions must be checked and updated as the Sprint 1 tasks are completed.
+From the repository root with Python 3.11 or newer, run the API in memory in a shell without InfluxDB settings. In Swagger, use `POST /observations` or `POST /batches` to try the schemas. The two-place demo provides labelled simulated data. See [demo commands](docs/recommendations.md#run-the-two-place-demo).
 
-- [Project proposal](Documents/IoTChallenge.pdf): system purpose, architecture, scope, risks and initial sprint plan.
-- [Initial project plan](Documents/Project%20Initial%20Plan.pdf): dated three-sprint development plan.
-- [Sprint 1 task guide](docs/scrum/sprint-1.md): clear issue names, module responsibilities and starting order.
-- [Agent instructions](AGENTS.md): repository guidance for future coding agents.
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
+.venv/bin/python -m uvicorn naturematch.service.api.app:app --host 127.0.0.1 --port 8000
+```
+
+## Run the full station on the Pi
+
+The full-station launcher runs temperature, humidity, light and noise sampling, the two-sonar
+people counter, and NFC check-in/out with LCD feedback in one terminal. The Pi sends all three
+streams to the same API under the `station_id` from your YAML. [Start the server](#start-the-server)
+on the API host first to exercise InfluxDB, Grafana and the visitor apps.
+
+On the Pi, use the repository root and Python 3.11 or newer. Confirm the attached devices and
+I²C/GPIO access using the [wiring inventory](docs/hardware/pin-inventory.md). Stop any standalone
+station services or diagnostics using the same devices before starting.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[pi]"
+test -f config/station.yaml || cp config/station.example.yaml config/station.yaml
+```
+
+In `config/station.yaml`, set `simulate: false`, `checkin.enabled: true`, `checkin.upload: true`
+and `lcd.enabled: true`. Review the sensor settings against your hardware. Replace the example
+API address below with the address reachable from the Pi. Use HTTP only on an isolated test
+network. The first command checks the API and storage.
+
+```bash
+export API_URL=http://192.168.10.20:8000
+curl -fsS "$API_URL/health"
+.venv/bin/python -m naturematch.station.full_station --initial-count 0
+```
+
+Use `0` only if you confirmed the area is empty. Otherwise pass the measured starting headcount.
+Keep both entrance zones clear until the terminal says **Calibration ready**. To test a visit,
+prepare an entry on the NFC-capable Android phone, tap and look for **Welcome!**, then walk
+outside → inside. Prepare an exit, tap and look for **Goodbye!**, then walk inside → outside.
+Compare the terminal's `in` and `out` counts to your manual tally, including a walk without a tap.
+Look for four environmental readings in the terminal at the configured interval. Use
+[Inspect data](#inspect-data) to check observations, crossing records, and voluntary check-in
+totals on the API. The Grafana dashboard reads the same history when the API uses InfluxDB.
+Use Ctrl+C to stop all station processes.
+
+The launcher retries uploads from local SQLite queues and saves NFC events in a local JSONL
+spool in `data/full-station/`. Reuse this directory on restart to retry pending records and
+restore NFC sessions. Use a separate `--data-dir` for each station or test dataset. To continue
+with the standalone tools' default files for the same station, stop those tools and pass
+`--data-dir data`. A second launcher using the same directory will refuse to start.
+
+### Try the launcher without hardware
+
+Start the [in-memory API](#try-the-api-without-docker-or-a-pi) in one terminal. From another,
+run the same launcher in simulation mode:
+
+```bash
+.venv/bin/python -m naturematch.station.full_station --simulate --api-url http://127.0.0.1:8000
+```
+
+This sends one set of environmental readings, one entry and exit, and a scripted NFC check-in
+and check-out under `demo-full-station`. LCD messages appear in the terminal. The simulated
+crossings and taps exercise their upload paths independently. Inspect
+`/stations/demo-full-station/latest`, `/stations/demo-full-station/crossings` and
+`/stations/demo-full-station/checkins` on your test API. The simulation exits by itself and keeps
+its queues in `data/demo-full-station/`.
+
+## Run the environmental station on the Pi
+
+The examples use the team's checkout path, `/home/iotgroup/NatureMatch`. Substitute your own path if it differs. Use Python 3.11 or newer. After verifying your Grove modules and enabling I²C, prepare the environment and review the station config.
+
+```bash
+cd /home/iotgroup/NatureMatch
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[pi]"
+test -f config/station.yaml || cp config/station.example.yaml config/station.yaml
+mkdir -p ~/.config/naturematch
+```
+
+Set `API_URL` in `~/.config/naturematch/station.env` for the user running the process, for example `API_URL=http://192.168.10.20:8000` on an isolated LAN. Use the actual API host, and check its `/health` from the Pi. The runner resolves the URL from `--api-url`, the exported environment, the settings file and then the station YAML, in that order.
+
+For a software check, publish one cycle to a demo station ID and look for four readings marked `simulated` at `/stations/demo-pi/latest`.
+
+```bash
+PYTHONPATH=src .venv/bin/python -m naturematch.station.main --simulate --once \
+  --station-id demo-pi --outbox "$(mktemp -d)/demo.sqlite3"
+```
+
+For continuous physical readings, set `simulate: false` and verify the sensor settings in `config/station.yaml`. Run the following in the foreground and stop with Ctrl+C. Add `--once` to take one cycle and attempt delivery.
+
+```bash
+PYTHONPATH=src .venv/bin/python -m naturematch.station.main
+```
+
+### Run environmental readings at boot
+
+On Raspberry Pi OS, use the [systemd template](deploy/systemd/naturematch-station.service). Its defaults use `pi` and `/opt/naturematch`. For the example checkout above, edit the unit before installing it so `User` is `iotgroup`, `WorkingDirectory` is `/home/iotgroup/NatureMatch` and `ExecStart` uses that directory's absolute paths to `.venv/bin/nm-station` and `config/station.yaml`. Set `EnvironmentFile` to `/home/iotgroup/.config/naturematch/station.env`. The service user needs access to the Grove interfaces and write permission for the local data directory.
+
+Install the adapted unit as `/etc/systemd/system/naturematch-station.service`. Stop any foreground environmental runner before starting it. This unit runs environmental acquisition only. Start the counter and optional NFC reader separately.
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now naturematch-station.service
+sudo journalctl -u naturematch-station.service -f
+```
+
+Stop the service and verify its state. `is-active` prints `inactive` and returns a nonzero status after a clean stop.
+
+```bash
+sudo systemctl stop naturematch-station.service
+systemctl is-active naturematch-station.service
+```
+
+To stop it and remove it from startup:
+
+```bash
+sudo systemctl disable --now naturematch-station.service
+```
+
+### Standalone ultrasonic people counter
+
+Run from the Pi checkout in Bash with `jq` installed. Position A outside and B inside. Start with a clear passage and use `--initial-count 0` only after confirming the monitored area is empty. Keep both zones clear until the counter reports `Calibration ready` after 10 consecutive valid distance pairs.
+
+```bash
+set -o pipefail
+PYTHONPATH=src .venv/bin/python -m naturematch.tools.hardware.read_ultrasonic_pair \
+  --config config/station.yaml --station-id NM-01-live-test --samples 300 --interval 0.1 \
+  | PYTHONPATH=src .venv/bin/python -m naturematch.tools.count_people \
+      --config config/station.yaml --initial-count 0 --auto-calibrate \
+  | jq --unbuffered -r 'select(.crossing != null) | [.crossing, .occupancy.value, .occupancy.quality] | @tsv'
+```
+
+The columns are direction (`in` or `out`), estimated occupancy and quality. This command prints confirmed crossings locally. For API uploads, add `--api-url "$API_URL"` to the **counter** after exporting `API_URL` in your shell. Set the **reader's** `--station-id` to the environmental station ID (`NM-01` by default) for an integrated run so the API can combine readings and associate taps with crossings for that station.
+
+To review all pair records later, insert `tee crossing-pairs.jsonl` between the reader and counter. Compare the output against the [manual validation protocol](docs/validation/protocol.md). The sensors ping sequentially. Missing readings, timing gaps and an exit at zero can leave the estimate marked `stale`. Avoid running another ultrasonic diagnostic on the same pair during the test.
+
+### Test voluntary NFC check-in
+
+On the Pi, set `checkin.enabled: true` in `config/station.yaml`. Use the Android app on an NFC-capable phone, prepare an entry or exit in the app, then tap it on the reader. Use this command to test the reader with the LCD disabled.
+
+```bash
+PYTHONPATH=src .venv/bin/python -m naturematch.station.checkin \
+  --config config/station.yaml --no-lcd
+```
+
+Look for events in `data/checkins.jsonl` and, with upload enabled, at `/stations/NM-01/checkins`. Use `--no-upload` for a local-only run. Remove `--no-lcd` to exercise the connected display. For phone setup, expiry and troubleshooting, see the [check-in guide](docs/checkin.md).
+
+<details>
+<summary>Standalone hardware diagnostics</summary>
+
+After verifying the wiring, run the relevant diagnostic from the Pi checkout. Keep other processes that use the same device stopped.
+
+| Device | Command |
+| --- | --- |
+| Temperature and humidity | `PYTHONPATH=src .venv/bin/python -m naturematch.tools.hardware.read_temperature_humidity --model 11 --pin 16` |
+| Sound | `PYTHONPATH=src .venv/bin/python -m naturematch.tools.hardware.read_noise --channel 0` |
+| Light | `PYTHONPATH=src .venv/bin/python -m naturematch.tools.hardware.read_light --channel 2` |
+| One ultrasonic sensor | `PYTHONPATH=src .venv/bin/python -m naturematch.tools.hardware.read_ultrasonic --pin 5` (use `18` for B) |
+| Ultrasonic pair | `PYTHONPATH=src .venv/bin/python -m naturematch.tools.hardware.read_ultrasonic_pair --config config/station.yaml` |
+
+### Standalone NFC payload test
+
+Use an Android NFC emulator in Text mode with a synthetic NDEF value such as `activity=study`. Look for `present: true` and the payload in the diagnostic output.
+
+```bash
+PYTHONPATH=src .venv/bin/python -m naturematch.tools.hardware.read_nfc --samples 60 --interval 0.5
+```
+
+### Standalone LCD test
+
+Expect `NatureMatch` on the top row and `1234567890123456` on the bottom row.
+
+```bash
+PYTHONPATH=src .venv/bin/python -m naturematch.tools.hardware.test_lcd --config config/station.yaml
+```
+
+</details>
+
+## Inspect data
+
+### API requests and logs
+
+On the API host, set `API_URL` to the local address below. From the Pi or another client, use the same reachable URL you configured for the station. Replace `NM-01` if you used another station ID.
+
+```bash
+export API_URL=http://127.0.0.1:8000
+curl -fsS "$API_URL/stations/NM-01/crossings" | python3 -m json.tool
+curl -fsS "$API_URL/stations/NM-01/latest" | python3 -m json.tool
+curl -fsS "$API_URL/stations/NM-01/checkins/summary" | python3 -m json.tool
+```
+
+The endpoints return confirmed crossings, the latest observation per metric and voluntary NFC totals, respectively. If the API returns HTTP 503 or startup fails, check storage reachability, the bucket and the token. On the Docker host, inspect the logs from the repository root.
+
+```bash
+docker compose --env-file .env -f deploy/docker/compose.yml logs --since=15m api
+```
+
+### InfluxDB Data Explorer
+
+Open **Data Explorer → Script Editor** in InfluxDB. Adjust the bucket, station ID and time range to match your run.
+
+<details>
+<summary>Observation values from the last 30 minutes</summary>
+
+```flux
+from(bucket: "observations")
+  |> range(start: -30m)
+  |> filter(fn: (r) =>
+    r._measurement == "nm_observation" and
+    r.station_id == "NM-01" and
+    r._field == "value"
+  )
+  |> group()
+  |> sort(columns: ["_time"])
+  |> keep(columns: ["_time", "metric", "_value", "unit", "quality"])
+```
+
+This view shows numeric readings. For missing values and their quality, filter for `_field == "record"` to inspect the stored JSON.
+
+</details>
+
+<details>
+<summary>Entrance crossings from the last seven days</summary>
+
+```flux
+from(bucket: "observations")
+  |> range(start: -7d)
+  |> filter(fn: (r) =>
+    r._measurement == "nm_crossing" and
+    r._field == "count" and
+    r.station_id == "NM-01"
+  )
+  |> keep(columns: ["_time", "station_id", "direction", "_value"])
+  |> group()
+  |> sort(columns: ["_time"], desc: true)
+```
+
+</details>
+
+<details>
+<summary>Latest voluntary check-in events from the last seven days</summary>
+
+```flux
+from(bucket: "observations")
+  |> range(start: -7d)
+  |> filter(fn: (r) =>
+    r._measurement == "nm_checkin" and
+    r._field == "count" and
+    r.station_id == "NM-01"
+  )
+  |> keep(columns: ["_time", "station_id", "event", "activity", "quality"])
+  |> group()
+  |> sort(columns: ["_time"], desc: true)
+  |> limit(n: 10)
+```
+
+</details>
+
+### Export an account database snapshot
+
+Run on the Docker host from the repository root while the API container is running. SQLite's backup API creates a consistent copy of the account database. The snapshot contains personal data and credential hashes. Keep it private and outside the repository. This exports accounts, tokens and visit links. Station observations and NFC events are in InfluxDB.
+
+```bash
+mkdir -p "$HOME/Downloads"
+(
+  umask 077
+  snapshot=$(mktemp "$HOME/Downloads/naturematch-accounts.XXXXXX") || exit 1
+  if docker compose --env-file .env -f deploy/docker/compose.yml \
+      exec -T api python - > "$snapshot" <<'PY'
+import sqlite3
+import sys
+from contextlib import closing
+
+with closing(sqlite3.connect("file:/data/accounts.sqlite3?mode=ro", uri=True)) as db:
+    with closing(sqlite3.connect(":memory:")) as snapshot:
+        db.backup(snapshot)
+        sys.stdout.buffer.write(snapshot.serialize())
+PY
+  then
+    mv "$snapshot" "$snapshot.sqlite3" && printf '%s\n' "$snapshot.sqlite3"
+  else
+    rm -f "$snapshot"
+    exit 1
+  fi
+)
+```
+
+## Verify the prototype
+
+With the development dependencies installed, run the software suite from the repository root. The default configuration excludes tests marked as requiring physical hardware.
+
+```bash
+.venv/bin/python -m pytest
+```
+
+For hardware evidence, use the [entrance validation protocol](docs/validation/protocol.md) and record the actual wiring, placement and discrepancies against a manual tally. For the software data path, use the [Grafana verification walkthrough](docs/installation.md#verify-api-to-grafana-flow) with labelled demo records.
 
 ## Team
 

@@ -1,0 +1,73 @@
+@import url("https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css");
+
+body {
+  margin: 0;
+  background: #f5f8f5;
+}
+
+.swagger-ui .wrapper {
+  max-width: 1080px;
+}
+
+.swagger-ui .topbar {
+  display: none;
+}
+
+.swagger-ui .info {
+  margin: clamp(16px, 4vw, 48px) 0 24px;
+  padding: clamp(20px, 5vw, 48px);
+  border-radius: 20px;
+  background: linear-gradient(125deg, #12352c, #205d49);
+}
+
+.swagger-ui .info .title {
+  color: #fff;
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  letter-spacing: -0.035em;
+}
+
+.swagger-ui .info .title small,
+.swagger-ui .info .title small.version-stamp {
+  background: #d7eddf;
+}
+
+.swagger-ui .info .title small pre {
+  color: #12352c;
+}
+
+.swagger-ui .info a,
+.swagger-ui .info li,
+.swagger-ui .info p,
+.swagger-ui .info .markdown h3 {
+  color: #eef9f1;
+}
+
+.swagger-ui .info .markdown code {
+  color: #143b30;
+  background: #d7eddf;
+}
+
+.swagger-ui .opblock-tag {
+  color: #143b30;
+  border-bottom-color: #cbd9ce;
+}
+
+.swagger-ui .opblock {
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+.swagger-ui .btn.execute {
+  background: #215d49;
+  border-color: #215d49;
+}
+
+.swagger-ui .btn.execute:hover {
+  background: #174236;
+  border-color: #174236;
+}
+
+.swagger-ui :focus-visible {
+  outline: 2px solid #215d49;
+  outline-offset: 3px;
+}

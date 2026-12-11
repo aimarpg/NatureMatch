@@ -1,0 +1,120 @@
+{
+  "_note": "SIMULATED demo data for the web UI (?demo=1). Not measurements. Scores are hand-written demo values, not computed from config/activity_profiles.yaml. Only NM-01 matches config/places.yaml; the other places are invented examples.",
+  "places": [
+    {
+      "place_id": "NM-01",
+      "name": "Campus garden",
+      "example": false,
+      "surface": "Paved",
+      "access": { "step_free": true, "tables": true, "benches": true },
+      "measurements": [
+        { "metric": "occupancy", "value": 14, "unit": "people", "age_s": 120, "quality": "simulated" },
+        { "metric": "noise", "value": 41, "unit": "raw", "age_s": 120, "quality": "simulated" },
+        { "metric": "light", "value": 8200, "unit": "lx", "age_s": 120, "quality": "simulated" },
+        { "metric": "temperature", "value": 21.4, "unit": "C", "age_s": 120, "quality": "simulated" },
+        { "metric": "humidity", "value": 58, "unit": "%", "age_s": 120, "quality": "simulated" }
+      ],
+      "scores": { "quiet_studying": 78, "socialising": 55, "exercising": 40, "picnicking": 70, "relaxing": 72, "family_play": 50 },
+      "reasons": {
+        "quiet_studying": ["Low relative noise level", "Moderate crowd: 14 people estimated", "Bright light, good for reading"],
+        "socialising": ["Some people around: 14 estimated", "Mild temperature (21.4 °C)", "Tables and benches recorded"],
+        "exercising": ["Mild temperature (21.4 °C)", "Small area with short paved paths"],
+        "picnicking": ["Mild and bright", "Moderate crowd: 14 estimated"],
+        "relaxing": ["Low relative noise level", "Mild temperature (21.4 °C)"],
+        "family_play": ["Moderate crowd: 14 estimated", "Mild and bright"]
+      }
+    },
+    {
+      "place_id": "EX-02",
+      "name": "Library courtyard",
+      "example": true,
+      "surface": "Paved",
+      "access": { "step_free": true, "tables": true, "benches": false },
+      "measurements": [
+        { "metric": "occupancy", "value": 6, "unit": "people", "age_s": 240, "quality": "simulated" },
+        { "metric": "noise", "value": null, "unit": "raw", "age_s": 240, "quality": "missing" },
+        { "metric": "light", "value": 3100, "unit": "lx", "age_s": 240, "quality": "simulated" },
+        { "metric": "temperature", "value": 19.8, "unit": "C", "age_s": 240, "quality": "simulated" },
+        { "metric": "humidity", "value": 63, "unit": "%", "age_s": 240, "quality": "simulated" }
+      ],
+      "scores": { "quiet_studying": 61, "socialising": 34, "exercising": 15, "picnicking": 45, "relaxing": 58, "family_play": 20 },
+      "reasons": {
+        "quiet_studying": ["Few people: 6 estimated", "No noise reading, so noise is left out of the score", "Shaded, softer light"],
+        "socialising": ["Few people around: 6 estimated", "No noise reading, so noise is left out of the score"],
+        "exercising": ["Small courtyard with little room to move", "No noise reading"],
+        "picnicking": ["Cooler and shaded (19.8 °C)", "No noise reading"],
+        "relaxing": ["Few people: 6 estimated", "Shaded, softer light"],
+        "family_play": ["Little open space", "No noise reading"]
+      }
+    },
+    {
+      "place_id": "EX-03",
+      "name": "Riverside lawn",
+      "example": true,
+      "surface": "Grass",
+      "access": { "step_free": null, "tables": false, "benches": true },
+      "measurements": [
+        { "metric": "occupancy", "value": 31, "unit": "people", "age_s": 1080, "quality": "stale" },
+        { "metric": "noise", "value": 57, "unit": "raw", "age_s": 1080, "quality": "stale" },
+        { "metric": "light", "value": 14600, "unit": "lx", "age_s": 1080, "quality": "stale" },
+        { "metric": "temperature", "value": 23.0, "unit": "C", "age_s": 1080, "quality": "stale" },
+        { "metric": "humidity", "value": 52, "unit": "%", "age_s": 1080, "quality": "stale" }
+      ],
+      "scores": { "quiet_studying": 33, "socialising": 82, "exercising": 58, "picnicking": 80, "relaxing": 60, "family_play": 75 },
+      "reasons": {
+        "quiet_studying": ["Busy: 31 people estimated", "Moderate noise level"],
+        "socialising": ["Lively: 31 people estimated", "Warm and sunny (23.0 °C)"],
+        "exercising": ["Warm (23.0 °C)", "Busy, so less room to run"],
+        "picnicking": ["Warm and sunny", "Benches recorded"],
+        "relaxing": ["Warm and sunny", "Busy: 31 people estimated"],
+        "family_play": ["Lively: 31 people estimated", "Warm and bright"]
+      }
+    },
+    {
+      "place_id": "EX-04",
+      "name": "Hill path viewpoint",
+      "example": true,
+      "surface": "Gravel, steps",
+      "access": { "step_free": false, "tables": false, "benches": true },
+      "measurements": [
+        { "metric": "occupancy", "value": 3, "unit": "people", "age_s": 180, "quality": "simulated" },
+        { "metric": "noise", "value": 33, "unit": "raw", "age_s": 180, "quality": "simulated" },
+        { "metric": "light", "value": 11900, "unit": "lx", "age_s": 180, "quality": "simulated" },
+        { "metric": "temperature", "value": 18.9, "unit": "C", "age_s": 180, "quality": "simulated" },
+        { "metric": "humidity", "value": 60, "unit": "%", "age_s": 180, "quality": "simulated" }
+      ],
+      "scores": { "quiet_studying": 74, "socialising": 21, "exercising": 88, "picnicking": 35, "relaxing": 76, "family_play": 25 },
+      "reasons": {
+        "quiet_studying": ["Very low relative noise", "Few people: 3 estimated"],
+        "socialising": ["Very few people around: 3 estimated"],
+        "exercising": ["Few people: 3 estimated", "Cool (18.9 °C)"],
+        "picnicking": ["Cool (18.9 °C)", "Benches recorded"],
+        "relaxing": ["Very low relative noise", "Few people: 3 estimated"],
+        "family_play": ["Few people around", "Cool (18.9 °C)"]
+      }
+    },
+    {
+      "place_id": "EX-05",
+      "name": "Sports field loop",
+      "example": true,
+      "surface": "Track, grass",
+      "access": { "step_free": true, "tables": false, "benches": true },
+      "measurements": [
+        { "metric": "occupancy", "value": 22, "unit": "people", "age_s": 60, "quality": "simulated" },
+        { "metric": "noise", "value": 54, "unit": "raw", "age_s": 60, "quality": "simulated" },
+        { "metric": "light", "value": 12800, "unit": "lx", "age_s": 60, "quality": "simulated" },
+        { "metric": "temperature", "value": 22.1, "unit": "C", "age_s": 60, "quality": "simulated" },
+        { "metric": "humidity", "value": 55, "unit": "%", "age_s": 60, "quality": "simulated" }
+      ],
+      "scores": { "quiet_studying": 30, "socialising": 64, "exercising": 85, "picnicking": 52, "relaxing": 38, "family_play": 80 },
+      "reasons": {
+        "quiet_studying": ["Moderate noise level", "22 people estimated"],
+        "socialising": ["Steady crowd: 22 people estimated", "Mild temperature (22.1 °C)"],
+        "exercising": ["Mild temperature (22.1 °C)", "Bright and open"],
+        "picnicking": ["Mild and bright", "No tables recorded"],
+        "relaxing": ["Moderate noise level", "Steady crowd"],
+        "family_play": ["Steady crowd: 22 estimated", "Mild temperature (22.1 °C)"]
+      }
+    }
+  ]
+}

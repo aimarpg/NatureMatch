@@ -1,0 +1,36 @@
+# Python bytecode and local virtual environments
+__pycache__/
+*.py[cod]
+/.venv/
+/.venv-grove-test/
+
+# Local configuration
+/.env
+/config/station.yaml
+
+# Local station captures and queues
+/crossing-pairs.jsonl
+/data/checkins.jsonl
+/data/checkin-outbox.sqlite3
+/data/checkin-outbox.sqlite3-*
+/data/station-outbox.sqlite3
+/data/station-outbox.sqlite3-*
+/__pycache__/
+**/__pycache__/
+/.pytest_cache/
+/.mypy_cache/
+/.ruff_cache/
+*.egg-info/
+/data/station-outbox.sqlite3
+/data/demo-crossings-outbox.sqlite3
+/data/demo-crossings-outbox.sqlite3-*
+/data/environment-outbox.sqlite3
+/data/environment-outbox.sqlite3-*
+/data/full-station/
+/data/demo-full-station/
+
+# Local captures and macOS Finder metadata
+/data/*.jsonl
+/data/*.sqlite3
+/data/*.sqlite3-*
+.DS_Store

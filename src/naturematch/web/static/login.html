@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NatureMatch · Log in</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="auth-body">
+  <main class="auth-layout">
+    <section class="auth-hero" aria-label="About NatureMatch">
+      <div class="brand brand-light">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V11"/><path d="M12 11c0-4 3-7 8-7 0 5-3 8-8 7z"/><path d="M12 14c0-3-2.5-5.5-7-5.5 0 4 2.5 6.5 7 5.5z"/></svg>
+        </span>
+        <span class="brand-name">NatureMatch</span>
+      </div>
+      <div class="auth-hero-text">
+        <h2>Find the right green space for what you want to do.</h2>
+        <p>Places are ranked from live station readings: people at the entrance, noise, light and temperature.</p>
+      </div>
+      <ul class="auth-points">
+        <li><b>Six activities</b><span>From quiet study to family play.</span></li>
+        <li><b>Your must-haves first</b><span>Step-free routes, tables and benches are checked before ranking.</span></li>
+        <li><b>Honest data</b><span>Estimates and stale readings are labelled as such.</span></li>
+      </ul>
+    </section>
+
+    <section class="auth-main">
+      <div class="auth-card">
+        <div class="auth-card-top">
+          <span class="badge badge-warn">Prototype · test network</span>
+        </div>
+
+        <section class="intro">
+          <h1 id="title">Welcome back</h1>
+          <p id="subtitle" class="muted">Log in to find your green space.</p>
+        </section>
+
+        <div class="tabs" role="tablist" aria-label="Account">
+          <button type="button" class="pill" role="tab" id="tab-login" data-mode="login" aria-selected="true" aria-controls="auth-form">Log in</button>
+          <button type="button" class="pill" role="tab" id="tab-signup" data-mode="signup" aria-selected="false" aria-controls="auth-form">Sign up</button>
+        </div>
+
+        <form id="auth-form" class="panel" role="tabpanel" aria-labelledby="tab-login" novalidate>
+          <div class="field" id="field-name" hidden>
+            <label for="name">Name</label>
+            <input class="input" id="name" name="name" type="text" autocomplete="name" maxlength="60" aria-describedby="err-name">
+            <span class="field-error" id="err-name"></span>
+          </div>
+
+          <div class="field">
+            <label for="email">Email</label>
+            <input class="input" id="email" name="email" type="email" autocomplete="email" inputmode="email" aria-describedby="err-email">
+            <span class="field-error" id="err-email"></span>
+          </div>
+
+          <div class="field">
+            <label for="password">Password</label>
+            <input class="input" id="password" name="password" type="password" autocomplete="current-password" aria-describedby="hint-password err-password">
+            <span class="field-hint" id="hint-password" hidden>At least 8 characters.</span>
+            <span class="field-error" id="err-password"></span>
+          </div>
+
+          <div class="field" id="field-confirm" hidden>
+            <label for="confirm">Repeat password</label>
+            <input class="input" id="confirm" name="confirm" type="password" autocomplete="new-password" aria-describedby="err-confirm">
+            <span class="field-error" id="err-confirm"></span>
+          </div>
+
+          <div id="form-error" class="status error" role="alert" hidden></div>
+
+          <button type="submit" class="primary" id="submit">Log in</button>
+        </form>
+
+        <p class="fine muted switch-line">
+          <span id="switch-text">New to NatureMatch?</span>
+          <button type="button" class="link-btn" id="switch-mode">Create an account</button>
+        </p>
+
+        <div class="notice">
+          Prototype: your account is stored on the NatureMatch server with the password hashed. The same account works on the web and in the Android app. Use it only on the project's test network.
+        </div>
+
+        <footer class="about fine muted">
+          <strong>About your account</strong>
+          <span>We ask for your name, email and a password. The server keeps your name, your email and a hash of the password, never the password itself.</span>
+          <span>When you check in with the app, that visit is linked to your account so we can count how many different people use NFC check-in. Only totals are shown: nobody else can see your visits. The entrance people count never uses your account.</span>
+          <span>You can delete your account from the recommendations page. Your visits then stay only as anonymous counts.</span>
+        </footer>
+      </div>
+    </section>
+  </main>
+  <script src="auth.js"></script>
+  <script src="common.js"></script>
+  <script src="login.js"></script>
+</body>
+</html>

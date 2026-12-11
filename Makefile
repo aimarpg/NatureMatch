@@ -14,6 +14,6 @@ run-station:
 run-api:
 	nm-api
 stack-up:
-	docker compose -f deploy/docker/compose.yml up -d
+	docker compose --env-file .env -f deploy/docker/compose.yml up -d --build --wait
 stack-down:
-	docker compose -f deploy/docker/compose.yml down
+	docker compose --env-file .env -f deploy/docker/compose.yml down
