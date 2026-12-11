@@ -4,6 +4,7 @@ import argparse
 import json
 import sys
 from datetime import UTC, datetime, timedelta
+from statistics import mean
 
 from naturematch.common.models import CrossingEvent, IngestionBatch, Observation, Quality
 from naturematch.station.counter.crossing import ZoneCrossingDetector
@@ -11,6 +12,7 @@ from naturematch.station.counter.occupancy import Occupancy
 from naturematch.station.spool import OutboxSender, SQLiteOutbox
 
 OCCUPANCY_SNAPSHOT_INTERVAL_MS = 60_000
+CALIBRATION_PAIRS = 10
 
 ZONE_NAMES = {(False, False): "clear", (True, False): "a",
               (True, True): "both", (False, True): "b"}
@@ -41,16 +43,33 @@ def _simulated_pairs(station_id, pins, a_distances, b_distances):
         }
 
 
-def _occupied(sensor, previous, enter_cm, clear_cm, sample_quality):
+def _distance(sensor, sample_quality):
     value = sensor["distance"]["value"]
     if (sensor["quality"] != sample_quality or sensor["distance"]["unit"] != "cm"
             or type(value) not in (int, float) or not 2 <= value <= 350):
+        return None
+    return value
+
+
+def _occupied(value, previous, enter_cm, clear_cm):
+    if value is None:
         return None
     if value <= enter_cm:
         return True
     if value >= clear_cm:
         return False
     return previous
+
+
+def _calibrated_thresholds(pairs):
+    thresholds = []
+    for zone, distances in zip("AB", zip(*pairs)):
+        baseline = mean(distances)
+        enter_cm, clear_cm = baseline * 0.5, baseline * 0.9
+        if enter_cm < 2:
+            raise ValueError(f"zone {zone}: {baseline:.1f} cm baseline is too close for a half-distance threshold")
+        thresholds.extend((enter_cm, clear_cm))
+    return tuple(thresholds)
 
 
 def main(argv=None):
@@ -62,10 +81,12 @@ def main(argv=None):
     parser.add_argument("--demo-station-id", default="demo-crossings",
                         help="Station ID in simulation mode (default: demo-crossings)")
     parser.add_argument("--initial-count", required=True, type=int, help="Known starting headcount")
+    parser.add_argument("--auto-calibrate", action="store_true",
+                        help="derive thresholds from 10 consecutive valid pairs with both zones clear")
     for zone in ("a", "b"):
-        parser.add_argument(f"--{zone}-enter-cm", required=True, type=float,
+        parser.add_argument(f"--{zone}-enter-cm", type=float,
                             help=f"At or below this distance, zone {zone.upper()} is occupied")
-        parser.add_argument(f"--{zone}-clear-cm", required=True, type=float,
+        parser.add_argument(f"--{zone}-clear-cm", type=float,
                             help=f"At or above this distance, zone {zone.upper()} is clear")
     parser.add_argument("--max-crossing-ms", default=2500, type=int,
                         help="Time from first occupied zone to both clear (default: 2500)")
@@ -78,8 +99,15 @@ def main(argv=None):
         parser.error("--demo-station-id must not be empty")
     if args.initial_count < 0:
         parser.error("--initial-count must be nonnegative")
-    if not (2 <= args.a_enter_cm < args.a_clear_cm <= 350
-            and 2 <= args.b_enter_cm < args.b_clear_cm <= 350):
+    thresholds = args.a_enter_cm, args.a_clear_cm, args.b_enter_cm, args.b_clear_cm
+    if args.auto_calibrate:
+        if args.simulate or any(value is not None for value in thresholds):
+            parser.error("--auto-calibrate requires paired input and cannot be combined with manual thresholds")
+        thresholds = None
+    elif any(value is None for value in thresholds):
+        parser.error("provide all four distance thresholds or use --auto-calibrate")
+    elif not (2 <= args.a_enter_cm < args.a_clear_cm <= 350
+              and 2 <= args.b_enter_cm < args.b_clear_cm <= 350):
         parser.error("each zone must satisfy 2 <= enter-cm < clear-cm <= 350")
     if args.max_crossing_ms <= 0 or args.max_sample_gap_ms <= 0:
         parser.error("timing limits must be positive")
@@ -99,6 +127,9 @@ def main(argv=None):
     a, b = None, None
     stale = False
     last_snapshot_ms = None
+    calibration_pairs = []
+    if args.auto_calibrate:
+        print("Calibrating from 10 consecutive valid pairs. Keep both zones clear.", file=sys.stderr)
     sample_quality = Quality.SIMULATED if args.simulate else Quality.EXPERIMENTAL
     if args.simulate:
         records = _simulated_pairs(
@@ -142,16 +173,38 @@ def main(argv=None):
 
                 gap = (previous_ms is not None
                        and not 0 < now_ms - previous_ms <= args.max_sample_gap_ms)
-                if gap:
-                    detector.on_zones("unknown", now_ms)
-                    a, b = None, None
                 previous_ms = now_ms
-                a = _occupied(outer, a, args.a_enter_cm, args.a_clear_cm, sample_quality)
-                b = _occupied(inner, b, args.b_enter_cm, args.b_clear_cm, sample_quality)
+                distance_a = _distance(outer, sample_quality)
+                distance_b = _distance(inner, sample_quality)
             except (KeyError, TypeError, ValueError, OverflowError) as exc:
                 print(f"Invalid paired record on line {line_number}: {exc}", file=sys.stderr)
                 return 1
 
+            if thresholds is None:
+                if gap or distance_a is None or distance_b is None:
+                    calibration_pairs.clear()
+                if distance_a is not None and distance_b is not None:
+                    calibration_pairs.append((distance_a, distance_b))
+                if len(calibration_pairs) == CALIBRATION_PAIRS:
+                    try:
+                        thresholds = _calibrated_thresholds(calibration_pairs)
+                    except ValueError as exc:
+                        print(f"Calibration failed: {exc}.", file=sys.stderr)
+                        return 1
+                    a_enter, a_clear, b_enter, b_clear = thresholds
+                    print(f"Calibration ready. A: baseline {a_enter * 2:.1f}, enter {a_enter:.1f}, "
+                          f"clear {a_clear:.1f} cm. B: baseline {b_enter * 2:.1f}, enter {b_enter:.1f}, "
+                          f"clear {b_clear:.1f} cm.", file=sys.stderr)
+                    a, b = False, False
+                    detector.on_zones("clear", now_ms)
+                continue
+
+            if gap:
+                detector.on_zones("unknown", now_ms)
+                a, b = None, None
+            a_enter, a_clear, b_enter, b_clear = thresholds
+            a = _occupied(distance_a, a, a_enter, a_clear)
+            b = _occupied(distance_b, b, b_enter, b_clear)
             zone = ZONE_NAMES.get((a, b), "unknown")
             crossing = detector.on_zones(zone, now_ms)
             was_stale = stale
@@ -197,6 +250,9 @@ def main(argv=None):
     finally:
         if sender is not None:
             sender.stop()
+    if thresholds is None:
+        print("Calibration failed: input ended before 10 consecutive valid pairs arrived.", file=sys.stderr)
+        return 1
     if station_id is None:
         print("No paired readings received.", file=sys.stderr)
         return 1

@@ -599,7 +599,6 @@ for each zone, with the enter threshold lower than the clear threshold.
 
 Start with both zones clear and a known headcount. In the example below, the
 test area has been confirmed empty and the wiring verified at BCM 5 and BCM 18.
-**Replace the example thresholds with values measured for your passage.**
 The logger waits 0.1 seconds between pings and another 0.1 seconds between pairs.
 Run from the repository root in the same Pi environment as the paired diagnostic.
 
@@ -607,8 +606,19 @@ Run from the repository root in the same Pi environment as the paired diagnostic
 PYTHONPATH=src python -m naturematch.tools.hardware.read_ultrasonic_pair --config config/station.yaml --samples 600 --interval 0.1 \
   | tee crossing-pairs.jsonl \
   | PYTHONPATH=src python -m naturematch.tools.count_people --config config/station.yaml --initial-count 0 \
-      --a-enter-cm 65 --a-clear-cm 75 --b-enter-cm 80 --b-clear-cm 90
+      --auto-calibrate
 ~~~
+
+Keep the passage clear until the counter reports `Calibration ready` on stderr.
+It waits for 10 consecutive valid distance pairs and averages them. Each zone
+becomes occupied at or below 50% of its own baseline and clears at or above 90%.
+The thresholds stay fixed for that run. Calibration fails if input ends before
+10 valid pairs in a row arrive, or if the occupied threshold would be below 2 cm.
+Counting and publication of new observations begin after calibration. If people
+in your passage never get within half the
+clear distance, use all four manual threshold options instead and choose them from
+measured clear and occupied distances. To upload, add `--api-url` as shown in the
+[API pipeline](#send-ultrasonic-crossing-events-from-the-pi).
 
 An entry emits **in** and increases the count by one after the sequence
 **clear → A → both → B → clear**. An exit reverses that sequence. Reversals,
