@@ -1,9 +1,12 @@
-# Surveyed place data. Example places must be labelled example: true
 places:
   - id: NM-01
-    name: Campus garden (monitored)
-    example: false
-    step_free: true
-    surface: paved
-    tables: true
-    benches: true
+    station_id: NM-01
+    name: Campus garden
+  - id: demo-campus
+    station_id: demo-campus
+    name: Campus garden (simulated readings)
+    demo: true
+  - id: demo-plaza
+    station_id: demo-plaza
+    name: Green plaza (simulated place)
+    demo: true

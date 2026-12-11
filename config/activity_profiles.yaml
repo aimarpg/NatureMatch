@@ -1,6 +1,34 @@
+# Provisional rules. Each curve gives the outer bounds and the preferred range
+# as [low, preferred_low, preferred_high, high] in the observation's units.
 quiet_studying:
-  weights: {noise: 0.45, light: 0.20, occupancy: 0.25, temperature: 0.10}
-  prefers_busy: false
+  minimum_score: 60
+  rules:
+    noise:       {weight: 0.45, curve: [0, 0, 150, 1000]}
+    light:       {weight: 0.15, curve: [0, 500, 1400, 4095]}
+    occupancy:   {weight: 0.25, curve: [0, 0, 4, 20]}
+    temperature: {weight: 0.10, curve: [10, 18, 24, 34]}
+    humidity:    {weight: 0.05, curve: [10, 35, 65, 95]}
+
 socialising:
-  weights: {occupancy: 0.50, temperature: 0.25, noise: 0.05, light: 0.20}
+  minimum_score: 60
+  rules:
+    occupancy:   {weight: 0.45, curve: [0, 10, 18, 35]}
+    temperature: {weight: 0.25, curve: [10, 18, 25, 34]}
+    noise:       {weight: 0.05, curve: [0, 0, 900, 2500]}
+    light:       {weight: 0.20, curve: [0, 450, 1600, 4095]}
+    humidity:    {weight: 0.05, curve: [10, 35, 65, 95]}
+
+# Provisional weights for the additional web and NFC activity IDs.
+# These activities still need curves before they can be scored by the API.
+exercising:
+  weights: {occupancy: 0.40, temperature: 0.35, light: 0.15, noise: 0.10}
+  prefers_busy: false
+picnicking:
+  weights: {temperature: 0.35, light: 0.30, occupancy: 0.20, noise: 0.15}
+  prefers_busy: false
+relaxing:
+  weights: {noise: 0.40, occupancy: 0.25, temperature: 0.20, light: 0.15}
+  prefers_busy: false
+family_play:
+  weights: {occupancy: 0.30, temperature: 0.30, light: 0.25, noise: 0.15}
   prefers_busy: true

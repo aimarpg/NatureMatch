@@ -1,4 +1,118 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><title>NatureMatch</title>
-<link rel="stylesheet" href="style.css">
-<body><h1>NatureMatch</h1><div id="out"></div>
-<script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NatureMatch · Find your green space</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Accounts are required: sends visitors without a session to login.html (prototype, docs/accounts.md). -->
+  <script src="auth.js" data-require-login></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V11"/><path d="M12 11c0-4 3-7 8-7 0 5-3 8-8 7z"/><path d="M12 14c0-3-2.5-5.5-7-5.5 0 4 2.5 6.5 7 5.5z"/></svg>
+        </span>
+        <span class="brand-name">NatureMatch</span>
+      </div>
+      <span class="header-tagline">Green spaces, matched to what you want to do</span>
+      <div class="header-end">
+        <span id="mode-badge" class="badge badge-warn" hidden>Simulated demo data</span>
+        <div id="account" class="account" hidden></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="intro hero">
+      <h1>Find your green space</h1>
+      <p class="muted">Ranked from the latest station readings. Your choices stay on this page and are not stored.</p>
+    </section>
+
+    <div class="layout">
+      <aside class="sidebar" aria-label="Your choices">
+        <div class="side-panel">
+          <section class="group" aria-labelledby="act-h">
+            <h2 id="act-h" class="group-label">Activity</h2>
+            <div class="pills" id="activities">
+              <button type="button" class="pill" data-activity="quiet_studying" aria-pressed="true">Quiet study</button>
+              <button type="button" class="pill" data-activity="socialising" aria-pressed="false">Socialising</button>
+              <button type="button" class="pill" data-activity="exercising" aria-pressed="false">Exercise</button>
+              <button type="button" class="pill" data-activity="picnicking" aria-pressed="false">Picnic</button>
+              <button type="button" class="pill" data-activity="relaxing" aria-pressed="false">Relaxing</button>
+              <button type="button" class="pill" data-activity="family_play" aria-pressed="false">Family play</button>
+            </div>
+          </section>
+
+          <section class="group" aria-labelledby="needs-h">
+            <h2 id="needs-h" class="group-label">Must-haves · checked before ranking</h2>
+            <div class="switch-list" id="needs">
+              <button type="button" class="switch-row" role="switch" data-need="step_free" aria-checked="true">
+                <span>Step-free route</span><span class="switch" aria-hidden="true"><span class="knob"></span></span>
+              </button>
+              <button type="button" class="switch-row" role="switch" data-need="tables" aria-checked="false">
+                <span>Tables recorded</span><span class="switch" aria-hidden="true"><span class="knob"></span></span>
+              </button>
+              <button type="button" class="switch-row" role="switch" data-need="benches" aria-checked="false">
+                <span>Benches recorded</span><span class="switch" aria-hidden="true"><span class="knob"></span></span>
+              </button>
+            </div>
+            <p class="fine muted">Must-haves only filter places. They are not saved or shared.</p>
+          </section>
+        </div>
+
+        <div class="info-card">
+          <span class="info-icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          </span>
+          <span>
+            <strong>Check before you set off.</strong>
+            <span class="block">Readings update every minute. Look at when each place was last measured: conditions can change by the time you get there.</span>
+          </span>
+        </div>
+      </aside>
+
+      <div class="content">
+        <div id="status" class="status" role="status" aria-live="polite">Loading recommendations…</div>
+
+        <section id="top" class="top-pick" hidden></section>
+
+        <section class="results" aria-labelledby="results-h">
+          <div class="results-head">
+            <h2 id="results-h">Places</h2>
+            <span id="updated" class="fine muted"></span>
+          </div>
+          <div id="ranked" class="stack card-grid"></div>
+        </section>
+
+        <div class="side-by-side">
+          <section id="unknown-section" class="group" aria-labelledby="unknown-h" hidden>
+            <h2 id="unknown-h" class="sub-h">Not known yet · not ranked</h2>
+            <div id="unknown" class="stack-sm"></div>
+          </section>
+
+          <section id="excluded-section" class="group" aria-labelledby="excluded-h" hidden>
+            <h2 id="excluded-h" class="sub-h">Doesn't meet your must-haves</h2>
+            <div id="excluded" class="stack-sm"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <footer class="about about-grid fine muted">
+      <strong>About this data</strong>
+      <span>Readings are the latest points stored in InfluxDB for each station.</span>
+      <span>People counts are estimates from one monitored entrance. They are not a whole-area count.</span>
+      <span>Noise is a relative level from an uncalibrated sensor, not a dB measurement. Busy does not mean noisy.</span>
+      <span>A recorded table or bench does not mean one is free when you arrive.</span>
+      <span>NFC check-ins count only visitors who tap their phone. A tap followed by an entrance crossing within 20 s tells us what one of the counted people is doing; it is never added to the people estimate.</span>
+      <span>Your account and the visits linked to it can be deleted at any time.
+        <button type="button" class="link-btn" id="delete-account">Delete my account</button></span>
+    </footer>
+  </main>
+  <script src="common.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

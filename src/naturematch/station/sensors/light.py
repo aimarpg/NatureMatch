@@ -1,14 +1,18 @@
-"""light sensor driver (Grove). Implement Sensor.read(); verify on the Pi first."""
-from naturematch.common.models import Observation
+"""Grove analog light sensor adapter; values are experimental ADC counts, not lux."""
 
-from .base import Sensor
+from .adc import ADCReader, GroveADCSensor
 
 
-class LightSensor(Sensor):
+class LightSensor(GroveADCSensor):
     name = "light"
+    metric = "light"
 
-    def __init__(self, station_id: str, **hw):
-        self.station_id, self.hw = station_id, hw
-
-    def read(self) -> list[Observation]:
-        raise NotImplementedError
+    def __init__(
+        self,
+        station_id: str,
+        *,
+        channel: int = 2,
+        address: int = 0x08,
+        adc: ADCReader | None = None,
+    ) -> None:
+        super().__init__(station_id, channel=channel, address=address, adc=adc)

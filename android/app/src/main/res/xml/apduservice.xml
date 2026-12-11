@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AID F04E4D43484B = F0 (proprietary) + "NMCHK". Must match Protocol.AID and
+     src/naturematch/station/checkin/protocol.py. requireDeviceUnlock: only answers
+     while the phone is unlocked. -->
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/service_description"
+    android:requireDeviceUnlock="true">
+    <aid-group
+        android:category="other"
+        android:description="@string/aid_description">
+        <aid-filter android:name="F04E4D43484B" />
+    </aid-group>
+</host-apdu-service>

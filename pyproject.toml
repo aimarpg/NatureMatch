@@ -28,5 +28,9 @@ src = ["src", "tests"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"naturematch" = ["web/static/*", "web/static/demo/*"]
+"naturematch.service.api" = ["swagger.css"]
+
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
