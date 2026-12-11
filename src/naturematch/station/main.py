@@ -68,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--outbox", type=Path, default=Path("data/environment-outbox.sqlite3"))
     parser.add_argument("--simulate", action="store_true", help="Generate labeled demo readings")
     parser.add_argument("--once", action="store_true", help="Sample once and attempt delivery")
+    parser.add_argument("--show-readings", action="store_true", help="Log each reading and quality")
     args = parser.parse_args(argv)
 
     try:
@@ -108,6 +109,10 @@ def main(argv: list[str] | None = None) -> int:
             started = monotonic()
             observations = collect_observations(sensors)
             sender.enqueue(IngestionBatch(observations=observations))
+            if args.show_readings:
+                for obs in observations:
+                    logger.info("%s: %s = %s %s [%s]", obs.ts.isoformat(), obs.metric,
+                                obs.value, obs.unit, obs.quality.value)
             logger.debug("Queued %d observations for %s", len(observations), station_id)
             if args.once:
                 break

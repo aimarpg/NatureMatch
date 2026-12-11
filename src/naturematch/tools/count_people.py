@@ -94,6 +94,8 @@ def main(argv=None):
                         help="Maximum time between pair records (default: 500)")
     parser.add_argument("--api-url", help="API base URL; sends confirmed crossings and occupancy")
     parser.add_argument("--outbox", help="SQLite retry queue path (separate default for simulation)")
+    parser.add_argument("--summary", action="store_true",
+                        help="Show the initial count, crossings and first stale estimate")
     args = parser.parse_args(argv)
     if args.simulate and not args.demo_station_id.strip():
         parser.error("--demo-station-id must not be empty")
@@ -223,12 +225,13 @@ def main(argv=None):
                 "unit": "people",
                 "quality": occupancy_quality,
             }
-            if sender is not None and (
+            publish_snapshot = (
                 last_snapshot_ms is None
                 or now_ms - last_snapshot_ms >= OCCUPANCY_SNAPSHOT_INTERVAL_MS
                 or crossing in ("in", "out")
                 or (stale and not was_stale)
-            ):
+            )
+            if sender is not None and publish_snapshot:
                 event = (
                     [CrossingEvent(station_id=station_id, direction=crossing, ts=ts)]
                     if crossing in ("in", "out")
@@ -243,8 +246,18 @@ def main(argv=None):
                     quality=occupancy_quality,
                 )
                 sender.enqueue(IngestionBatch(events=event, observations=[observation]))
+            if publish_snapshot:
                 last_snapshot_ms = now_ms
-            print(json.dumps(record, allow_nan=False), flush=True)
+            if args.summary:
+                if publish_snapshot:
+                    detail = f" ({crossing})" if crossing in ("in", "out") else ""
+                    print(
+                        f"{ts.isoformat()} {station_id}: estimated occupancy "
+                        f"{current_count} [{occupancy_quality.value}]{detail}",
+                        flush=True,
+                    )
+            else:
+                print(json.dumps(record, allow_nan=False), flush=True)
     except KeyboardInterrupt:
         return 130
     finally:

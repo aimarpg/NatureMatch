@@ -226,6 +226,8 @@ def main() -> None:
     ap.add_argument("--diagnose", action="store_true",
                     help="describe each tap step by step; registers nothing")
     ap.add_argument("--spool", help="JSONL file for events (overrides the config)")
+    ap.add_argument("--outbox", type=Path, help="SQLite upload queue (overrides the config)")
+    ap.add_argument("--station-id", help="Override the station identifier in the YAML")
     ap.add_argument("--no-lcd", action="store_true", help="do not use the LCD")
     ap.add_argument("--api-url", help="API base URL (overrides API_URL and the config)")
     ap.add_argument("--env-file", type=Path,
@@ -260,7 +262,7 @@ def main() -> None:
     if args.simulate and not args.spool:
         spool = spool.with_name(spool.stem + ".simulated.jsonl")
     tracker = SessionTracker(
-        cfg["station_id"],
+        args.station_id or cfg["station_id"],
         expiry=timedelta(hours=float(checkin.get("session_expiry_h", 4))),
         quality=Quality.SIMULATED if args.simulate else Quality.OK,
     )
@@ -275,7 +277,7 @@ def main() -> None:
         env = StationEnvironment(_env_file=args.env_file.expanduser())
         api_url = args.api_url or env.api_url or cfg.get("api_url")
         if api_url:
-            outbox = Path(checkin.get("outbox", "data/checkin-outbox.sqlite3"))
+            outbox = args.outbox or Path(checkin.get("outbox", "data/checkin-outbox.sqlite3"))
             uploader = open_uploader(str(api_url), outbox)
             if args.resend_spool:
                 queued = uploader.outbox.enqueue(load_spool(spool))
@@ -285,13 +287,15 @@ def main() -> None:
             log.warning("no API URL (set api_url, API_URL or --api-url): events stay local")
     station = Station(tracker, spool, display, uploader)
     station.tick()
-    log.info("station %s, events -> %s", cfg["station_id"], spool)
+    log.info("station %s, events -> %s", args.station_id or cfg["station_id"], spool)
 
     try:
         if args.simulate:
             run_simulated(station)
         else:
             run_hardware(station, bus, address, poll_s)
+    except KeyboardInterrupt:
+        return
     finally:
         if display is not None:
             display.close()

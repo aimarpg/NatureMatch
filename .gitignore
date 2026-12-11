@@ -26,3 +26,5 @@ __pycache__/
 /data/demo-crossings-outbox.sqlite3-*
 /data/environment-outbox.sqlite3
 /data/environment-outbox.sqlite3-*
+/data/full-station/
+/data/demo-full-station/

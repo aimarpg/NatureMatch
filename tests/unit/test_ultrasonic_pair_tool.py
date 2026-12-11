@@ -40,12 +40,15 @@ class UltrasonicPairToolTests(unittest.TestCase):
             return SimpleNamespace(_get_distance=read)
 
         output = io.StringIO()
+        limit = () if "--continuous" in extra else (
+            "--samples", str(len(next(iter(values.values())))),
+        )
         with patch.dict("sys.modules", {
             "grove": SimpleNamespace(),
             "grove.grove_ultrasonic_ranger": SimpleNamespace(GroveUltrasonicRanger=ranger),
         }), patch("time.sleep", side_effect=lambda delay: events.append(("sleep", delay))), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
-            code = tool.main(["--samples", str(len(next(iter(values.values())))), *extra])
+            code = tool.main([*limit, *extra])
         return code, [json.loads(line) for line in output.getvalue().splitlines()], events
 
     def test_reads_pins_from_station_config_in_zone_order(self):
@@ -119,3 +122,11 @@ class UltrasonicPairToolTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as result:
             tool.main(["--help"])
         self.assertEqual(result.exception.code, 0)
+
+    def test_continuous_mode_runs_past_default_limit_until_interrupted(self):
+        code, rows, _ = self.run_tool(
+            {5: [100] * 11 + [KeyboardInterrupt()], 18: [120] * 11},
+            extra=("--continuous", "--interval", "0.1"),
+        )
+        self.assertEqual(code, 130)
+        self.assertEqual(len(rows), 11)

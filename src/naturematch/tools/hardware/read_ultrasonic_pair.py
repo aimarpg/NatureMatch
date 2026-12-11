@@ -11,6 +11,7 @@ import os
 import sys
 import time
 from datetime import UTC, datetime
+from itertools import count
 
 
 def read_sensor(sensor, pin):
@@ -47,7 +48,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", help="Station YAML for ultrasonic pins (defaults: BCM 5 and 18)")
     parser.add_argument("--station-id", default="sensor-test")
-    parser.add_argument("--samples", type=int, default=10, help="Number of pairs (default: 10)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--samples", type=int, default=10, help="Number of pairs (default: 10)")
+    mode.add_argument("--continuous", action="store_true", help="Read pairs until stopped")
     parser.add_argument("--interval", type=float, default=2.0,
                         help="Seconds after each pair (minimum: 0.1; default: 2)")
     args = parser.parse_args(argv)
@@ -79,7 +82,8 @@ def main(argv=None):
 
     failed = False
     try:
-        for attempt in range(args.samples):
+        attempts = count() if args.continuous else range(args.samples)
+        for attempt in attempts:
             readings = []
             for index, (pin, sensor) in enumerate(sensors):
                 if index:
@@ -96,7 +100,7 @@ def main(argv=None):
                 "sensors": readings,
             }
             print(json.dumps(record, allow_nan=False), flush=True)
-            if attempt + 1 < args.samples:
+            if args.continuous or attempt + 1 < args.samples:
                 time.sleep(args.interval)
     except KeyboardInterrupt:
         print("Sensor test stopped.", file=sys.stderr)

@@ -2,7 +2,7 @@
 
 NatureMatch helps people choose a green space that suits their activity. A Raspberry Pi at the entrance estimates occupancy and measures local conditions. The visitor web app and Android app explain recommendations for **quiet studying** and **socialising**. A Grafana dashboard shows station readings and crossing history for operators.
 
-[Hardware](#hardware-and-connections) · [Code structure](#code-structure) · [Start the server](#start-the-server) · [Run the Pi](#run-the-environmental-station-on-the-pi) · [Inspect data](#inspect-data) · [Wiki page source](docs/wiki/Project-overview.md)
+[Hardware](#hardware-and-connections) · [Code structure](#code-structure) · [Start the server](#start-the-server) · [Run the full station](#run-the-full-station-on-the-pi) · [Inspect data](#inspect-data) · [Wiki page source](docs/wiki/Project-overview.md)
 
 ## How the prototype works
 
@@ -83,6 +83,66 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -e ".[dev]"
 .venv/bin/python -m uvicorn naturematch.service.api.app:app --host 127.0.0.1 --port 8000
 ```
+
+## Run the full station on the Pi
+
+The full-station launcher runs temperature, humidity, light and noise sampling, the two-sonar
+people counter, and NFC check-in/out with LCD feedback in one terminal. The Pi sends all three
+streams to the same API under the `station_id` from your YAML. [Start the server](#start-the-server)
+on the API host first to exercise InfluxDB, Grafana and the visitor apps.
+
+On the Pi, use the repository root and Python 3.11 or newer. Confirm the attached devices and
+I²C/GPIO access using the [wiring inventory](docs/hardware/pin-inventory.md). Stop any standalone
+station services or diagnostics using the same devices before starting.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[pi]"
+test -f config/station.yaml || cp config/station.example.yaml config/station.yaml
+```
+
+In `config/station.yaml`, set `simulate: false`, `checkin.enabled: true`, `checkin.upload: true`
+and `lcd.enabled: true`. Review the sensor settings against your hardware. Replace the example
+API address below with the address reachable from the Pi. Use HTTP only on an isolated test
+network. The first command checks the API and storage.
+
+```bash
+export API_URL=http://192.168.10.20:8000
+curl -fsS "$API_URL/health"
+.venv/bin/python -m naturematch.station.full_station --initial-count 0
+```
+
+Use `0` only if you confirmed the area is empty. Otherwise pass the measured starting headcount.
+Keep both entrance zones clear until the terminal says **Calibration ready**. To test a visit,
+prepare an entry on the NFC-capable Android phone, tap and look for **Welcome!**, then walk
+outside → inside. Prepare an exit, tap and look for **Goodbye!**, then walk inside → outside.
+Compare the terminal's `in` and `out` counts to your manual tally, including a walk without a tap.
+Look for four environmental readings in the terminal at the configured interval. Use
+[Inspect data](#inspect-data) to check observations, crossing records, and voluntary check-in
+totals on the API. The Grafana dashboard reads the same history when the API uses InfluxDB.
+Use Ctrl+C to stop all station processes.
+
+The launcher retries uploads from local SQLite queues and saves NFC events in a local JSONL
+spool in `data/full-station/`. Reuse this directory on restart to retry pending records and
+restore NFC sessions. Use a separate `--data-dir` for each station or test dataset. To continue
+with the standalone tools' default files for the same station, stop those tools and pass
+`--data-dir data`. A second launcher using the same directory will refuse to start.
+
+### Try the launcher without hardware
+
+Start the [in-memory API](#try-the-api-without-docker-or-a-pi) in one terminal. From another,
+run the same launcher in simulation mode:
+
+```bash
+.venv/bin/python -m naturematch.station.full_station --simulate --api-url http://127.0.0.1:8000
+```
+
+This sends one set of environmental readings, one entry and exit, and a scripted NFC check-in
+and check-out under `demo-full-station`. LCD messages appear in the terminal. The simulated
+crossings and taps exercise their upload paths independently. Inspect
+`/stations/demo-full-station/latest`, `/stations/demo-full-station/crossings` and
+`/stations/demo-full-station/checkins` on your test API. The simulation exits by itself and keeps
+its queues in `data/demo-full-station/`.
 
 ## Run the environmental station on the Pi
 
