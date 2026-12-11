@@ -33,8 +33,8 @@ Consequences to keep in mind:
     is a privacy scope change that needs team approval; see [accounts](accounts.md). Public
     totals never name anyone, and deleting the account deletes the links.
   - Sessions end with exit or after 4 hours.
-- **The web feedback page** (`feedback.html?place=…`) assumed a printed code. It no longer fits
-  this decision and needs a team decision (remove it or adapt it).
+- **The web feedback page** (`feedback.html?place=…`) assumed a printed code. It was removed on
+  11 December 2026; the web is for desktop use, so check-in stays in the Android app.
 
 ## How a tap works
 

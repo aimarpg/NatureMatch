@@ -90,7 +90,7 @@ approval of the scope changes above.
 - API: `src/naturematch/service/accounts.py` (store, hashing, tokens, links),
   `service/checkin_summary.py` (totals), `service/api/accounts_routes.py` (endpoints).
 - Web: `src/naturematch/web/static/auth.js` (calls the API, page guard, log out, delete),
-  `login.html`, `login.js`. `index.html` and `feedback.html` load `auth.js` with
+  `login.html`, `login.js`. `index.html` loads `auth.js` with
   `data-require-login`.
 - Android: `Api.kt` (HTTP client), `Accounts.kt` (`AccountRules`, `AccountStore`),
   `VisitLinks.kt`, `LoginActivity`, `HomeActivity` (log out, delete), `CheckinStore`

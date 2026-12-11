@@ -27,7 +27,7 @@ def test_index_and_assets_are_served(c):
     assert r.status_code == 200
     assert "text/html" in r.headers["content-type"]
     assert "Find your green space" in r.text
-    for path in ("/style.css", "/common.js", "/app.js", "/feedback.html", "/feedback.js",
+    for path in ("/style.css", "/common.js", "/app.js",
                  "/login.html", "/login.js", "/auth.js"):
         assert c.get(path).status_code == 200, path
 
@@ -44,8 +44,7 @@ def test_web_activities_match_profiles():
     assert set(re.findall(r"^\s{4}(\w+): \{ label:", common, re.M)) == expected
     index = (WEB_DIR / "index.html").read_text(encoding="utf-8")
     assert set(re.findall(r'data-activity="(\w+)"', index)) == expected
-    feedback = (WEB_DIR / "feedback.html").read_text(encoding="utf-8")
-    assert set(re.findall(r'name="activity" value="(\w+)"', feedback)) == expected
+    assert not (WEB_DIR / "feedback.html").exists()   # removed 11 December 2026
 
 
 def test_demo_data_is_labelled_and_complete():
@@ -66,7 +65,7 @@ def test_demo_data_is_labelled_and_complete():
 def test_visitor_pages_require_login_and_login_page_does_not():
     # Prototype accounts (docs/accounts.md): auth.js in <head> redirects to login.html when
     # there is no session, before the page scripts run.
-    for page in ("index.html", "feedback.html"):
+    for page in ("index.html",):
         html = (WEB_DIR / page).read_text(encoding="utf-8")
         head = html.split("</head>")[0]
         assert '<script src="auth.js" data-require-login></script>' in head, page
