@@ -37,7 +37,6 @@ class Rule(BaseModel):
 
 
 class Profile(BaseModel):
-    minimum_score: float = Field(ge=0, le=100)
     rules: dict[Metric, Rule] = Field(min_length=1)
 
 

@@ -5,7 +5,8 @@
   "use strict";
 
   const { el, ACTIVITIES } = window.NM;
-  const REFRESH_MS = 60000;
+  const REFRESH_MS = 10000;
+  const REQUEST_TIMEOUT_MS = 8000;
   const NEED_WORDS = { step_free: "a step-free route", tables: "tables", benches: "benches" };
   const QUALITY_WORDS = { ok: "ok", stale: "stale", missing: "missing", experimental: "experimental", simulated: "simulated" };
 
@@ -50,15 +51,16 @@
 
   // ---------- data ----------
 
-  async function getAssessment() {
+  async function getAssessment(signal) {
     if (window.NM.isDemo) {
       demoData = demoData || (await window.NM.loadDemo());
       return demoAssess(demoData);
     }
     const activity = state.activity;
+    const options = { cache: "no-store", signal: signal };
     let recommendation;
     try {
-      recommendation = await window.NM.fetchJSON("/recommendations?activity=" + encodeURIComponent(activity) + "&comparison=true");
+      recommendation = await window.NM.fetchJSON("/recommendations?activity=" + encodeURIComponent(activity) + "&comparison=true", options);
     } catch (error) {
       // 422: the API has no scoring rules for this activity yet.
       if (error.status === 422) return { activity: activity, generated_at: new Date().toISOString(), unavailable: true };
@@ -69,7 +71,7 @@
     await Promise.all(
       Array.from(stations, async (station) => {
         try {
-          summaries[station] = await window.NM.fetchJSON("/stations/" + encodeURIComponent(station) + "/checkins/summary");
+          summaries[station] = await window.NM.fetchJSON("/stations/" + encodeURIComponent(station) + "/checkins/summary", options);
         } catch (_) {
           summaries[station] = null; // NFC totals are optional; never block the ranking.
         }
@@ -99,7 +101,6 @@
         simulated: a.simulated,
         score: a.score,
         score_kind: "score",
-        provisional: a.provisional,
         status: a.status,
         recommended: a.place_id === rec.recommended_place_id,
         reasons: a.reasons || [],
@@ -114,6 +115,7 @@
             unit: o.unit || null,
             ts: o.ts || null,
             quality: factor.status === "used" ? o.quality : factor.status,
+            lastKnown: factor.last_known,
           };
         }),
       });
@@ -183,6 +185,20 @@
     return m && m.value !== null && m.value !== undefined && m.quality !== "missing" ? Number(m.value) : null;
   }
 
+  function observationTime(timestamp) {
+    if (!timestamp) return NaN;
+    // Historical records without a timezone are stored in UTC.
+    return Date.parse(/(?:Z|[+-]\d{2}:\d{2})$/i.test(timestamp) ? timestamp : timestamp + "Z");
+  }
+
+  function readingAge(timestamp, now) {
+    const observedAt = observationTime(timestamp);
+    if (!Number.isFinite(observedAt)) return "Age unknown";
+    if (observedAt > now) return "Timestamp in future";
+    const minutes = Math.floor((now - observedAt) / 60000);
+    return minutes === 0 ? "<1 min ago" : minutes.toLocaleString() + " min ago";
+  }
+
   function tiles(measurements, checkins) {
     const by = {};
     for (const m of measurements || []) by[m.metric] = m;
@@ -191,22 +207,33 @@
     const light = valueOf(by.light);
     const temp = valueOf(by.temperature);
     const hum = valueOf(by.humidity);
+    const now = Date.now();
     return [
-      { label: "People (est.)", short: "people", value: occ === null ? null : String(Math.round(occ)), sub: peopleSub(checkins) },
-      { label: "Noise (relative)", short: "noise", value: noise === null ? null : String(Math.round(noise)), sub: rawSub(by.noise, "Raw level · uncalibrated") },
+      { metric: "occupancy", label: "People (est.)", short: "people", value: occ === null ? null : String(Math.round(occ)), sub: peopleSub(checkins) },
+      { metric: "noise", label: "Noise (relative)", short: "noise", value: noise === null ? null : String(Math.round(noise)), sub: rawSub(by.noise, "Raw level · uncalibrated") },
       {
+        metric: "light",
         label: by.light && by.light.unit === "lx" ? "Light" : "Light (relative)",
         short: "light",
         value: light === null ? null : Math.round(light).toLocaleString() + (by.light.unit === "lx" ? " lx" : ""),
         sub: rawSub(by.light, by.light && by.light.unit === "lx" ? "Approximate" : "Raw sensor level · not lux"),
       },
       {
+        metric: "temperature",
         label: "Temperature",
         short: "temp",
         value: temp === null ? null : temp.toFixed(1) + " °C",
-        sub: hum === null ? "Humidity: no reading" : Math.round(hum) + "% humidity",
       },
-    ];
+      {
+        metric: "humidity",
+        label: "Humidity",
+        short: "humidity",
+        value: hum === null ? null : Math.round(hum) + "%",
+      },
+    ].map((tile) => ({
+      ...tile,
+      age: tile.value === null ? null : readingAge(by[tile.metric]?.ts, now),
+    }));
   }
 
   // How many of the people the entrance counted inside registered an activity (NFC tap followed
@@ -218,6 +245,7 @@
 
   // Raw ADC readings (0–4095) are relative levels: say so, and flag readings that were not used.
   function rawSub(m, text) {
+    if (m && m.lastKnown) return text + " · last known";
     if (m && m.quality && !["ok", "simulated", "experimental", "missing"].includes(m.quality)) {
       return (QUALITY_WORDS[m.quality] || m.quality.replace(/_/g, " ")) + " · not used";
     }
@@ -228,7 +256,7 @@
     let latest = null;
     for (const m of measurements || []) {
       if (!m.ts) continue;
-      const t = new Date(m.ts);
+      const t = new Date(observationTime(m.ts));
       if (!isNaN(t) && (!latest || t > latest)) latest = t;
     }
     return latest;
@@ -242,7 +270,7 @@
   }
 
   function placeTagText(place) {
-    if (place.simulated) return "Station " + place.place_id + " · Simulated readings";
+    if (place.simulated) return "Station " + place.place_id + " · Simulated";
     return place.example ? "Example place" : "Station " + place.place_id;
   }
 
@@ -264,15 +292,14 @@
   function scoreCaption(place) {
     if (place.status === "insufficient_data") return "not enough data";
     if (place.score === null || place.score === undefined) return "not scored";
-    let caption = place.score_kind === "demo" ? "demo score" : "score";
-    if (place.provisional) caption = "provisional score";
-    return place.status === "below_threshold" ? caption + " · below threshold" : caption;
+    return place.score_kind === "demo" ? "demo score" : "score";
   }
 
   // ---------- rendering ----------
 
   function renderCard(place, index) {
     const measurements = place.measurements || [];
+    const lastKnown = measurements.some((m) => m.lastKnown);
     const stale = measurements.some((m) => m.quality === "stale");
     const latest = latestTime(measurements);
     const qualities = Array.from(new Set(measurements.map((m) => m.quality).filter((q) => q && q !== "ok")));
@@ -290,14 +317,17 @@
           { class: t.value === null ? "metric flag" : "metric" },
           el("span", { class: "metric-label", text: t.label }),
           el("span", { class: "metric-value", text: t.value === null ? "No reading" : t.value }),
-          el("span", { class: "metric-sub", text: t.value === null ? "Missing from InfluxDB" : t.sub })
+          t.age ? el("span", { class: "reading-age", text: t.age }) : null,
+          t.sub || t.value === null
+            ? el("span", { class: "metric-sub", text: t.value === null ? "Missing from InfluxDB" : t.sub })
+            : null
         )
       )
     );
 
     const reasons = place.reasons || [];
     const foot = latest
-      ? "InfluxDB · " + (place.station_id || place.place_id) + " · measured " + window.NM.clock(latest) + " (" + window.NM.ago(latest) + ") · " +
+      ? "InfluxDB · " + (place.station_id || place.place_id) + " · latest reading " + window.NM.clock(latest) + " (" + window.NM.ago(latest) + ") · " +
         (qualities.map((q) => QUALITY_WORDS[q] || q).join(", ") || "ok")
       : "No readings in InfluxDB yet";
 
@@ -322,8 +352,8 @@
         )
       ),
       el("div", { class: "bar", "aria-hidden": "true" }, bar),
-      place.provisional
-        ? el("div", { class: "notice" }, "Occupancy is stale and was excluded from this score.")
+      lastKnown
+        ? el("div", { class: "notice" }, "Last-known readings may differ from current conditions.")
         : stale && latest
         ? el("div", { class: "notice" }, "Some readings are stale (latest " + window.NM.ago(latest) + "). They may not reflect conditions now.")
         : null,
@@ -370,7 +400,7 @@
       top.replaceChildren();
       return;
     }
-    const t = tiles(place.measurements, place.checkins);
+    const summaryTiles = tiles(place.measurements, place.checkins);
     top.replaceChildren(
       el(
         "div",
@@ -387,7 +417,12 @@
       el(
         "div",
         { class: "top-metrics" },
-        t.map((x) => el("div", null, el("b", { text: x.value === null ? "—" : x.value }), el("span", { text: x.short })))
+        summaryTiles.map((tile) => el(
+          "div",
+          null,
+          el("b", { text: tile.value === null ? "—" : tile.value }),
+          el("span", { text: tile.short })
+        ))
       )
     );
     top.hidden = false;
@@ -435,11 +470,10 @@
     const generated = data.generated_at ? new Date(data.generated_at) : null;
     $("updated").textContent = generated && !isNaN(generated) ? "Updated " + window.NM.clock(generated) : "";
 
-    // Live data: only a place that reaches the activity threshold becomes the top pick.
     const top = "recommended_place_id" in data ? ranked.find((p) => p.recommended) : ranked[0];
     renderTop(top, activity.title);
     if ("recommended_place_id" in data && ranked.length && !top) {
-      setStatus("No place reaches the score needed for " + activity.title + " right now. The ranking below shows how each one compares.");
+      setStatus("No place has enough usable readings to score for " + activity.title + " yet.");
     }
     $("ranked").replaceChildren(
       ...(ranked.length
@@ -478,18 +512,28 @@
     syncControls();
     clearTimeout(timer);
     const seq = ++requestSeq;
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     if (!hasRendered) setStatus("Loading recommendations…");
     try {
-      const data = await getAssessment();
+      const data = await getAssessment(controller.signal);
       if (seq !== requestSeq) return;
       setStatus("");
       render(data);
     } catch (error) {
       if (seq !== requestSeq) return;
       showError(error);
+    } finally {
+      clearTimeout(deadline);
     }
-    timer = setTimeout(refresh, REFRESH_MS);
+    if (!window.NM.isDemo && !document.hidden) timer = setTimeout(refresh, REFRESH_MS);
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (window.NM.isDemo) return;
+    if (document.hidden) clearTimeout(timer);
+    else refresh();
+  });
 
   if (window.NM.isDemo) $("mode-badge").hidden = false;
   refresh();

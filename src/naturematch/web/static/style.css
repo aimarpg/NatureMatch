@@ -129,11 +129,12 @@ button:focus-visible, a:focus-visible, .input:focus-visible {
 .top-name { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; margin: 0; }
 .top-sub { font-size: 13px; color: var(--dark-muted); }
 .top-metrics {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.3fr) minmax(0, 1.1fr); gap: 4px;
+  container-type: inline-size; overflow-wrap: anywhere;
   border-top: 1px solid var(--dark-line); padding-top: 12px;
 }
-.top-metrics b { display: block; font-size: 16px; font-weight: 600; }
-.top-metrics span { font-size: 11px; color: var(--dark-muted); }
+.top-metrics b { display: block; font-size: clamp(11px, 5cqi, 15px); font-weight: 600; }
+.top-metrics span { font-size: clamp(10px, 4cqi, 11px); color: var(--dark-muted); }
 
 /* Results */
 .results { display: flex; flex-direction: column; gap: 12px; }
@@ -157,6 +158,7 @@ button:focus-visible, a:focus-visible, .input:focus-visible {
 .card-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .card-title h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; }
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.card-title .badge { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .score { flex: none; text-align: right; }
 .score-num { font-size: 24px; font-weight: 800; line-height: 1; }
 .score-cap { font-size: 11px; color: var(--muted); }
@@ -171,10 +173,12 @@ button:focus-visible, a:focus-visible, .input:focus-visible {
 
 .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .metric { background: var(--bg); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.metric:first-child { grid-column: 1 / -1; }
 .metric.flag { background: var(--warn-bg); }
 .metric.flag .metric-value { color: var(--warn-ink); }
 .metric-label, .metric-sub { font-size: 12px; color: var(--muted); }
-.metric-sub { font-size: 11px; }
+.metric-sub, .reading-age { font-size: 11px; }
+.reading-age { color: var(--muted); overflow-wrap: anywhere; }
 .metric-value { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
 
 .why { display: flex; flex-direction: column; gap: 6px; }
@@ -283,11 +287,8 @@ fieldset.panel > legend + * { clear: both; }
 }
 .top-pick > :nth-child(1) { grid-area: row; }
 .top-pick > :nth-child(2) { grid-area: name; }
-.top-pick > :nth-child(3) { grid-area: metrics; border-top: 0; border-left: 1px solid var(--dark-line); padding: 0 0 0 28px; }
+.top-pick > :nth-child(3) { grid-area: metrics; border-top: 0; border-left: 1px solid var(--dark-line); padding: 0 0 0 16px; }
 .top-name { font-size: 34px; }
-.top-metrics { gap: 16px; }
-.top-metrics b { font-size: 20px; white-space: nowrap; }
-.top-metrics span { font-size: 12px; }
 
 .results-head h2 { font-size: 24px; }
 .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; align-items: start; }

@@ -1,7 +1,6 @@
 # Provisional rules. Each curve gives the outer bounds and the preferred range
 # as [low, preferred_low, preferred_high, high] in the observation's units.
 quiet_studying:
-  minimum_score: 60
   rules:
     noise:       {weight: 0.45, curve: [0, 0, 150, 1000]}
     light:       {weight: 0.15, curve: [0, 500, 1400, 4095]}
@@ -10,7 +9,6 @@ quiet_studying:
     humidity:    {weight: 0.05, curve: [10, 35, 65, 95]}
 
 socialising:
-  minimum_score: 60
   rules:
     occupancy:   {weight: 0.45, curve: [0, 10, 18, 35]}
     temperature: {weight: 0.25, curve: [10, 18, 25, 34]}

@@ -7,13 +7,15 @@ simulated measurements for both candidates. The API scores quiet studying and
 socialising. The other four activities keep their web and NFC IDs and need
 scoring curves before the API can rank places for them.
 
-Since 10 December 2026 the web page (`app.js`, `liveAssess()`) and the Android app
-(`Recommendations.parseLive()`, `HomeActivity`) show this endpoint's result: the place in
-`recommended_place_id` as the top pick (none when no place reaches `minimum_score`), every
-assessment in score order with its reasons and the observation behind each factor, and "not
-available yet" when the API answers 422 for an activity without curves. Both show light and
-noise as raw ADC levels. Access is `unknown` for every API place, so the clients put places under
-"Not known yet" when the visitor switches on a must-have.
+The web page and Android app show the place in `recommended_place_id` as the top
+pick and show assessments in score order with their reasons. Both show light
+and noise as raw ADC levels and show "not available yet" when the API answers
+422 for an activity without curves. Access is `unknown` for every API place, so
+the clients put places under "Not known yet" when the visitor switches on a
+must-have. The live web page fetches readings again about every 10 seconds
+while visible and refreshes when the visitor returns to the tab. The station
+cards show each reading's age in minutes, based on its observation timestamp.
+Temperature and humidity show their ages separately.
 
 ## Compare the live Campus garden with a simulated Green plaza
 
@@ -27,7 +29,7 @@ measurements there.
 Rebuild the API on its Docker host with `make stack-up` after updating its
 checkout. Keep the Pi station running with a reconciled occupancy estimate.
 Open the regular visitor page at `/index.html` to see both places ranked when
-you select Quiet study or Socialising. Green plaza carries a **Simulated readings**
+you select Quiet study or Socialising. Green plaza carries the **Station NM-02 · Simulated**
 label, including when it has the highest score. Use the `?demo=1` page for the
 separate fully simulated example.
 
@@ -49,16 +51,10 @@ The publisher reads `API_URL` from the environment or `~/.config/naturematch/sta
 It also accepts an explicit `--api-url https://…` override. The `curl` commands
 need `API_URL` set in the current shell.
 
-Publish fresh `NM-02` readings before a comparison because its environmental
-readings expire after two minutes. In comparison mode, a place with stale
-occupancy can receive a provisional score when all other required readings
-are usable. The score excludes occupancy and rescales the remaining weights.
-This changes which factors contribute to that place's score, so use the
-reasons when comparing it with a full score. Missing occupancy or other
-unusable required readings still give `insufficient_data`. The default
-recommendation API requires usable occupancy, and the web page explicitly
-requests comparison mode. The fully simulated `demo=true` API mode is
-available separately.
+Previously published `NM-02` readings still contribute to the comparison. The
+page labels older inputs as last-known readings. Republish the fixture to
+record a new simulated observation time. The web page requests comparison
+mode. The fully simulated `demo=true` API mode is available separately.
 
 ## Run the two-place demo
 
@@ -92,8 +88,8 @@ every time and sends the five simulated observations through the normal
 `POST /batches` endpoint. The Pi demonstrates transport in the two-device demo.
 Both publishers use synthetic values and run without connected sensors.
 
-Within two minutes of publishing both sets of readings, open the Recommendations
-section in Swagger or run these requests from the API host:
+After publishing both sets of readings, open the Recommendations section in
+Swagger or run these requests from the API host:
 
 ```bash
 curl -fsS 'http://127.0.0.1:8000/recommendations?activity=quiet_studying&demo=true'
@@ -123,24 +119,28 @@ better match. Scores describe the configured activity fit on a 0–100 scale.
    excludes simulated observations, including any sent to a live ID.
 3. For each distinct station ID, the API reads the newest observation per
    metric from the configured record store. It checks the unit, value,
-   timestamp and quality. Environmental readings expire after 2 minutes and
-   occupancy after 10 minutes. A station using the updated counter sends a
-   fresh occupancy snapshot every minute while paired samples continue, plus
-   snapshots at startup, crossings and the first stale transition. A counter
-   that requires reconciliation continues to report stale quality.
+   timestamp, quality and simulated source. Readings keep their full weight
+   regardless of age. The API sets `last_known` on used environmental readings
+   older than 2 minutes, occupancy readings older than 10 minutes and used
+   readings reported as stale by the station. A known starting occupancy of
+   zero counts normally, including when nobody crosses. The counter sends a
+   snapshot every minute while paired samples continue, plus snapshots at
+   startup, crossings and the first stale transition. When the station flags
+   an occupancy estimate as stale, scoring uses the estimate and explains
+   that the count needs reconciliation.
 4. Each rule has a weight and four points describing the outer bounds and the
    preferred range. A reading inside the preferred range gets full credit.
    Outside that range, credit declines linearly toward zero at the outer
    bounds. The weighted average across the required readings gives the
-   activity score. The initial weights, curves, age limits and 60-point
-   threshold are provisional. Raw sound and light scores depend on comparable
-   sensor setups, and occupancy describes only the monitored area. NFC
-   check-ins never enter the calculation.
+   activity score. The weights and curves are provisional. Raw sound and
+   light scores depend on comparable sensor setups, and occupancy describes
+   only the monitored area. NFC check-ins never enter the calculation.
 5. The response includes all assessments, ordered by score with unscored
-   places last. Place ID breaks a tie. A missing, stale or otherwise unusable
-   required reading leaves the place unscored. `recommended_place_id` is null
-   if no candidate clears the threshold. Each factor includes the original
-   observation and the API's assessment of whether it could be used.
+   places last. Place ID breaks a tie. A missing or invalid required reading
+   leaves the place unscored. `recommended_place_id` is the highest-scoring
+   place, even when its score is zero. It is null when no place has a score.
+   Each factor includes the original observation and whether it was used.
+   A score that uses any last-known readings carries `provisional: true`.
 
 To assess the live Campus garden, omit `demo=true` and use the usual Pi
 acquisition and counter commands under the same live station ID. Adding another

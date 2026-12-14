@@ -392,25 +392,28 @@ def test_recommendations_compare_real_campus_with_simulated_plaza(c):
     assert c.get("/recommendations?activity=quiet_studying&comparison=true&demo=true").status_code == 422
 
 
-def test_recommendations_do_not_rank_stale_or_missing_readings(c):
+def test_recommendations_rank_old_simulated_readings_but_not_missing_places(c):
     submit_conditions(c, "demo-campus", people=2, noise=100, age=661)
 
     result = c.get("/recommendations?activity=quiet_studying&demo=true").json()
-    assert result["recommended_place_id"] is None
+    assert result["recommended_place_id"] == "demo-campus"
     campus, plaza = result["assessments"]
-    assert campus["score"] is None
-    assert campus["factors"]["occupancy"]["status"] == "stale"
+    assert campus["score"] == 100
+    assert all(factor["last_known"] for factor in campus["factors"].values())
+    assert campus["factors"]["occupancy"]["observation"]["quality"] == "simulated"
+    assert plaza["score"] is None
     assert plaza["factors"]["occupancy"]["status"] == "missing"
 
 
-def test_recommendations_can_decline_a_place_with_fresh_but_poor_conditions(c):
+def test_recommendations_rank_places_even_when_every_score_is_low(c):
     submit_conditions(c, "NM-01", people=30, noise=2500, quality="experimental")
+    submit_conditions(c, "NM-02", people=30, noise=900)
 
-    result = c.get("/recommendations?activity=quiet_studying").json()
-    assert result["recommended_place_id"] is None
-    only, = result["assessments"]
-    assert only["status"] == "below_threshold"
-    assert only["score"] == 30
+    result = c.get("/recommendations?activity=quiet_studying&comparison=true").json()
+    assert result["recommended_place_id"] == "NM-02"
+    assert [(a["place_id"], a["score"]) for a in result["assessments"]] == [
+        ("NM-02", 35.29), ("NM-01", 30),
+    ]
 
 
 def test_recommendations_reject_unknown_activity(c):
@@ -421,7 +424,7 @@ def test_recommendations_reject_unknown_activity(c):
 
 @pytest.mark.parametrize(("overrides", "status"), [
     ({"value": "NaN"}, "invalid"),
-    ({"quality": "stale"}, "stale"),
+    ({"quality": "stale", "value": None}, "missing"),
     ({"unit": "percent"}, "unexpected_unit"),
     ({"ts": (datetime.now(UTC) + timedelta(days=1)).isoformat()}, "future"),
 ])

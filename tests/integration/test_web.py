@@ -90,7 +90,7 @@ def test_live_page_uses_recommendations_and_keeps_checkins_apart():
     js = (WEB_DIR / "app.js").read_text(encoding="utf-8")
     assert "/recommendations?activity=" in js
     assert "&comparison=true" in js
-    assert "Simulated readings" in js
+    assert '" · Simulated"' in js
     assert "/checkins/summary" in js
     assert "/api/v1/assessments" not in js
     assert "not the people estimate" in js

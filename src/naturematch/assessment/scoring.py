@@ -10,7 +10,7 @@ from naturematch.common.models import Assessment, Observation, Quality
 
 from .config import Metric, Place, Profile
 
-# (expected unit, maximum age in seconds, minimum plausible value, maximum plausible value)
+# (expected unit, age for the last-known label in seconds, minimum value, maximum value)
 METRICS: dict[Metric, tuple[str, int, float, float]] = {
     "noise": ("ADC counts", 120, 0, 4095),
     "light": ("ADC counts", 120, 0, 4095),
@@ -20,7 +20,7 @@ METRICS: dict[Metric, tuple[str, int, float, float]] = {
 }
 
 FactorStatus = Literal[
-    "used", "missing", "stale", "invalid", "future", "unexpected_unit", "simulated", "not_simulated"
+    "used", "missing", "invalid", "future", "unexpected_unit", "simulated", "not_simulated"
 ]
 
 
@@ -29,6 +29,7 @@ class Factor(BaseModel):
     status: FactorStatus
     suitability: float | None = None
     weight: float
+    last_known: bool = False
 
 
 class PlaceAssessment(Assessment):
@@ -37,7 +38,7 @@ class PlaceAssessment(Assessment):
     simulated: bool
     provisional: bool = False
     accessibility: Literal["unknown"] = "unknown"
-    status: Literal["suitable", "below_threshold", "insufficient_data"]
+    status: Literal["suitable", "insufficient_data"]
     factors: dict[Metric, Factor]
 
 
@@ -63,11 +64,11 @@ def factor_status(
 ) -> FactorStatus:
     if observation is None:
         return "missing"
-    if observation.quality in (Quality.MISSING, Quality.STALE, Quality.INVALID):
+    if observation.quality in (Quality.MISSING, Quality.INVALID):
         return observation.quality.value
     if observation.value is None:
         return "missing"
-    unit, max_age, low, high = METRICS[metric]
+    unit, _, low, high = METRICS[metric]
     if observation.unit != unit:
         return "unexpected_unit"
     value = observation.value
@@ -75,11 +76,8 @@ def factor_status(
         return "invalid"
     if metric == "occupancy" and not value.is_integer():
         return "invalid"
-    age = now - timestamp(observation)
-    if age < timedelta(0):
+    if timestamp(observation) > now:
         return "future"
-    if age > timedelta(seconds=max_age):
-        return "stale"
     if observation.quality == Quality.SIMULATED and not demo:
         return "simulated"
     if demo and observation.quality != Quality.SIMULATED:
@@ -100,7 +98,6 @@ def fit(value: float, curve: tuple[float, float, float, float]) -> float:
 
 def assess(
     place: Place, profile: Profile, activity: str, observations: list[Observation], now: datetime,
-    *, skip_stale_occupancy: bool = False,
 ) -> PlaceAssessment:
     readings = {reading.metric: reading for reading in observations}
     factors = {}
@@ -108,45 +105,46 @@ def assess(
     used_times = []
     weighted_fit = 0.0
     total_weight = 0.0
-    skipped_occupancy = False
     for metric, rule in profile.rules.items():
         observation = readings.get(metric)
         status = factor_status(metric, observation, now, place.demo)
         suitability = None
+        last_known = False
         if status == "used" and observation is not None and observation.value is not None:
             suitability = fit(observation.value, rule.curve)
             weighted_fit += suitability * rule.weight
             total_weight += rule.weight
-            used_times.append(timestamp(observation))
+            observed_at = timestamp(observation)
+            used_times.append(observed_at)
+            age_limit = timedelta(seconds=METRICS[metric][1])
+            last_known = observation.quality == Quality.STALE or now - observed_at > age_limit
+            detail = f"{suitability:.0%} fit for the activity"
+            if metric == "occupancy" and observation.quality == Quality.STALE:
+                detail += "; last-known estimate, count needs reconciliation"
+            elif last_known:
+                detail += "; last-known reading"
             reasons.append(
-                f"{metric}: {observation.value:g} {observation.unit} "
-                f"({suitability:.0%} fit for the activity)"
+                f"{metric}: {observation.value:g} {observation.unit} ({detail})"
             )
-        elif skip_stale_occupancy and metric == "occupancy" and status == "stale":
-            skipped_occupancy = True
-            reasons.append("occupancy: stale, excluded from score")
         else:
             reasons.append(f"{metric}: {status.replace('_', ' ')}")
         factors[metric] = Factor(
-            observation=observation, status=status, suitability=suitability, weight=rule.weight
+            observation=observation, status=status, suitability=suitability, weight=rule.weight,
+            last_known=last_known,
         )
 
-    if not used_times or len(used_times) + int(skipped_occupancy) != len(profile.rules):
-        score = None
-        assessment_status = "insufficient_data"
-    else:
-        score = round(100 * weighted_fit / total_weight, 2)
-        assessment_status = "suitable" if score >= profile.minimum_score else "below_threshold"
+    scorable = len(used_times) == len(profile.rules)
+    score = round(100 * weighted_fit / total_weight, 2) if scorable else None
 
     return PlaceAssessment(
         place_id=place.id,
         station_id=place.station_id,
         name=place.name,
         simulated=place.demo,
-        provisional=skipped_occupancy and score is not None,
+        provisional=scorable and any(factor.last_known for factor in factors.values()),
         activity=activity,
-        status=assessment_status,
-        suitable=assessment_status == "suitable",
+        status="suitable" if scorable else "insufficient_data",
+        suitable=scorable,
         score=score,
         reasons=reasons,
         measured_at=min(used_times, default=None),

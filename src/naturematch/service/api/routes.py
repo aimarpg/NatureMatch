@@ -272,7 +272,7 @@ def get_recommendations(
         bool, Query(description="Compare live places with labelled simulated comparison places.")
     ] = False,
 ) -> Recommendation:
-    """Return assessments in score order and the best place that meets the activity threshold."""
+    """Return assessments in score order and the highest-scoring place."""
     if demo and comparison:
         raise HTTPException(status_code=422, detail="Choose either demo or comparison mode.")
     config = request.app.state.recommendations
@@ -291,7 +291,7 @@ def get_recommendations(
     }
     now = datetime.now(UTC)
     assessments = [
-        assess(place, profile, activity, readings[place.station_id], now, skip_stale_occupancy=comparison)
+        assess(place, profile, activity, readings[place.station_id], now)
         for place in places
     ]
     return rank(activity, demo, assessments, comparison=comparison)
