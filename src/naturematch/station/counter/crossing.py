@@ -31,40 +31,41 @@ class CrossingDetector:
 class ZoneCrossingDetector:
     """Confirm a crossing after traversing two overlapping zones and clearing both."""
 
-    _paths = {
-        "a": ("a", "both", "b", "clear"),
-        "b": ("b", "both", "a", "clear"),
-    }
+    _opposite = {"a": "b", "b": "a"}
 
     def __init__(self, max_crossing_ms: int):
         self.max_crossing_ms = max_crossing_ms
         self._previous = "unknown"
-        self._steps: list[str] = []
-        self._started_ms = 0
+        self._origin: str | None = None
+        self._saw_both = False
+        self._started_ms: int | None = None
 
     def on_zones(self, zone: str, t_ms: int) -> str | None:
         previous, self._previous = self._previous, zone
-        if not self._steps:
-            if previous == "clear" and zone in self._paths:
-                self._steps.append(zone)
+        if self._started_ms is None:
+            if previous == "clear" and zone in ("a", "b", "both"):
+                self._saw_both = zone == "both"
+                self._origin = None if self._saw_both else zone
                 self._started_ms = t_ms
-            elif previous == "clear" and zone == "both":
-                return "incomplete"
             return None
 
         if t_ms - self._started_ms > self.max_crossing_ms or zone == "unknown":
-            self._steps.clear()
+            self._started_ms = None
             return "incomplete"
         if zone == previous:
             return None
 
-        first = self._steps[0]
-        path = self._paths[first]
-        if zone != path[len(self._steps)]:
-            self._steps.clear()
-            return "incomplete"
         if zone == "clear":
-            self._steps.clear()
-            return "in" if first == "a" else "out"
-        self._steps.append(zone)
+            self._started_ms = None
+            if not self._saw_both or self._origin is None:
+                return "incomplete"
+            return "in" if self._origin == "a" else "out"
+        if zone == "both":
+            self._saw_both = True
+        elif not self._saw_both or zone == self._origin:
+            self._started_ms = None
+            return "incomplete"
+        elif self._origin is None:
+            # The first single-zone sample was missed. Infer it from the side that cleared last.
+            self._origin = self._opposite[zone]
         return None

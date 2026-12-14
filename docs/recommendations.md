@@ -15,6 +15,48 @@ available yet" when the API answers 422 for an activity without curves. Both sho
 noise as raw ADC levels. Access is `unknown` for every API place, so the clients put places under
 "Not known yet" when the visitor switches on a must-have.
 
+## Compare the live Campus garden with a simulated Green plaza
+
+Campus garden (`NM-01`) uses only real observations from the MVP Pi. Green plaza
+(`NM-02`) represents a place without installed sensors and uses only simulated
+observations. Its fixture assumes 14 people, sound at 850 and light at 800 raw
+ADC counts, 22 °C and 52% relative humidity. These inputs illustrate how the
+rules rank an assumed scenario. Any conclusions about the actual plaza need
+measurements there.
+
+Rebuild the API on its Docker host with `make stack-up` after updating its
+checkout. Keep the Pi station running with a reconciled occupancy estimate.
+Open the regular visitor page at `/index.html` to see both places ranked when
+you select Quiet study or Socialising. Green plaza carries a **Simulated readings**
+label, including when it has the highest score. Use the `?demo=1` page for the
+separate fully simulated example.
+
+From the repository root, use the same `API_URL` as the Pi to publish and inspect
+the underlying scores:
+
+```bash
+source ~/.config/naturematch/station.env
+.venv/bin/python -m naturematch.tools.publish_recommendation_demo --station-id NM-02
+
+for activity in quiet_studying socialising; do
+  curl -fsS "$API_URL/recommendations?activity=$activity&comparison=true" |
+    jq '{activity, recommended_place_id, assessments: [.assessments[] |
+      {station_id, name, simulated, score, status, reasons}]}'
+done
+```
+
+The publisher reads `API_URL` from the environment or `~/.config/naturematch/station.env`.
+It also accepts an explicit `--api-url https://…` override. The `curl` commands
+need `API_URL` set in the current shell.
+
+Publish fresh `NM-02` readings before a comparison because its environmental
+readings expire after two minutes. If a required `NM-01` reading is stale or
+missing, the response shows `insufficient_data` with the reason for that factor.
+Use the score and reasons together, and check that both places have a score
+before drawing a comparison. The default recommendation API still returns the
+live registry. The web page explicitly requests comparison mode. The fully
+simulated `demo=true` API mode is available separately.
+
 ## Run the two-place demo
 
 Start the updated API with the [existing Compose setup](installation.md#local-api-and-influxdb-on-docker-desktop).

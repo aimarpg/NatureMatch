@@ -16,7 +16,10 @@ log so the same run can be replayed when tuning the thresholds.
 3. Separately test a short pause, a pause beyond the crossing timeout,
    entering one zone and backing out, and reaching both zones before turning
    around. Expect one event for a complete crossing within the timeout and no
-   event for the other attempts.
+   event for the other attempts when the reversal is visible in the readings.
+   A missed single-zone phase can make a turnaround look like a through crossing.
+   Include walks that briefly bounce from the destination zone back to both
+   zones and then clear. Check that they produce one event in the correct direction.
 4. After a missed crossing or interruption, recheck the manual headcount and
    restart with that count and a clear passage. Record the result as an
    estimate for this entrance. Whole-area occupancy requires control of every

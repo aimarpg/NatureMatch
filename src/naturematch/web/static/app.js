@@ -1,6 +1,6 @@
 // Visitor recommendations page.
-// Live: GET /recommendations?activity=… (scored from the latest InfluxDB readings) and
-// GET /stations/{id}/checkins/summary (voluntary NFC totals). Demo (?demo=1): local fixture.
+// The web ranking compares live and labelled simulated places using the latest API readings.
+// NFC totals are loaded for live stations. The ?demo=1 view uses a local fixture.
 (function () {
   "use strict";
 
@@ -58,16 +58,16 @@
     const activity = state.activity;
     let recommendation;
     try {
-      recommendation = await window.NM.fetchJSON("/recommendations?activity=" + encodeURIComponent(activity));
+      recommendation = await window.NM.fetchJSON("/recommendations?activity=" + encodeURIComponent(activity) + "&comparison=true");
     } catch (error) {
       // 422: the API has no scoring rules for this activity yet.
       if (error.status === 422) return { activity: activity, generated_at: new Date().toISOString(), unavailable: true };
       throw error;
     }
-    const stations = Array.from(new Set(recommendation.assessments.map((a) => a.station_id)));
+    const stations = new Set(recommendation.assessments.filter((a) => !a.simulated).map((a) => a.station_id));
     const summaries = {};
     await Promise.all(
-      stations.map(async (station) => {
+      Array.from(stations, async (station) => {
         try {
           summaries[station] = await window.NM.fetchJSON("/stations/" + encodeURIComponent(station) + "/checkins/summary");
         } catch (_) {
@@ -77,8 +77,6 @@
     );
     return liveAssess(recommendation, summaries);
   }
-
-  const FACTOR_QUALITY = { used: "ok", simulated: "simulated" };
 
   // Maps the API's PlaceAssessments into the shape the page renders. Access is unknown in the
   // API, so any must-have that is switched on puts the place under "Not known yet".
@@ -91,14 +89,14 @@
     if (winner > 0) ordered.unshift(ordered.splice(winner, 1)[0]);
     for (const a of ordered) {
       if (wanted.length) {
-        unknown.push({ place_id: a.place_id, name: a.name, example: rec.demo, unknown: wanted });
+        unknown.push({ place_id: a.place_id, name: a.name, simulated: a.simulated, unknown: wanted });
         continue;
       }
       ranked.push({
         place_id: a.place_id,
         station_id: a.station_id,
         name: a.name,
-        example: rec.demo,
+        simulated: a.simulated,
         score: a.score,
         score_kind: "score",
         status: a.status,
@@ -114,7 +112,7 @@
             value: o.value === undefined ? null : o.value,
             unit: o.unit || null,
             ts: o.ts || null,
-            quality: factor.observation ? FACTOR_QUALITY[factor.status] || factor.status : "missing",
+            quality: factor.status === "used" ? o.quality : factor.status,
           };
         }),
       });
@@ -236,12 +234,14 @@
   }
 
   function placeTag(place) {
-    return place.example
-      ? el("span", { class: "badge badge-example", text: "Example place" })
-      : el("span", { class: "badge badge-accent", text: "Station " + place.place_id });
+    return el("span", {
+      class: place.example || place.simulated ? "badge badge-example" : "badge badge-accent",
+      text: placeTagText(place),
+    });
   }
 
   function placeTagText(place) {
+    if (place.simulated) return "Station " + place.place_id + " · Simulated readings";
     return place.example ? "Example place" : "Station " + place.place_id;
   }
 
@@ -371,7 +371,7 @@
       el(
         "div",
         { class: "top-row" },
-        el("span", { class: "top-label", text: "Top pick for " + activityTitle }),
+        el("span", { class: "top-label", text: (place.simulated ? "Highest score for " : "Top pick for ") + activityTitle }),
         el("span", { class: "top-score", text: scoreText(place) + " " + scoreCaption(place) })
       ),
       el(

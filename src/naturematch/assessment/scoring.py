@@ -34,6 +34,7 @@ class Factor(BaseModel):
 class PlaceAssessment(Assessment):
     station_id: str
     name: str
+    simulated: bool
     accessibility: Literal["unknown"] = "unknown"
     status: Literal["suitable", "below_threshold", "insufficient_data"]
     factors: dict[Metric, Factor]
@@ -42,6 +43,7 @@ class PlaceAssessment(Assessment):
 class Recommendation(BaseModel):
     activity: str
     demo: bool
+    comparison: bool = False
     recommended_place_id: str | None
     assessments: list[PlaceAssessment]
     limitations: tuple[str, str] = (
@@ -134,6 +136,7 @@ def assess(
         place_id=place.id,
         station_id=place.station_id,
         name=place.name,
+        simulated=place.demo,
         activity=activity,
         status=assessment_status,
         suitable=assessment_status == "suitable",
@@ -144,7 +147,9 @@ def assess(
     )
 
 
-def rank(activity: str, demo: bool, assessments: list[PlaceAssessment]) -> Recommendation:
+def rank(
+    activity: str, demo: bool, assessments: list[PlaceAssessment], *, comparison: bool = False,
+) -> Recommendation:
     ordered = sorted(
         assessments,
         key=lambda result: (
@@ -155,5 +160,6 @@ def rank(activity: str, demo: bool, assessments: list[PlaceAssessment]) -> Recom
     )
     winner = next((result.place_id for result in ordered if result.suitable), None)
     return Recommendation(
-        activity=activity, demo=demo, recommended_place_id=winner, assessments=ordered
+        activity=activity, demo=demo, comparison=comparison,
+        recommended_place_id=winner, assessments=ordered,
     )

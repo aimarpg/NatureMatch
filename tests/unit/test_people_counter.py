@@ -98,14 +98,46 @@ class PeopleCounterTests(unittest.TestCase):
                 self.assertEqual(rows[-1]["occupancy"]["value"], 4)
                 self.assertEqual(rows[-1]["occupancy"]["quality"], "experimental")
 
+    def test_summary_labels_entries_and_exits_with_the_resulting_count(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = main([
+                "--simulate", "--summary", "--initial-count", "0",
+                "--a-enter-cm", "65", "--a-clear-cm", "75",
+                "--b-enter-cm", "80", "--b-clear-cm", "90",
+            ])
+        self.assertEqual(code, 0)
+        crossings = [line for line in output.getvalue().splitlines() if line.startswith(("ENTRY", "EXIT"))]
+        self.assertEqual(len(crossings), 2)
+        self.assertRegex(crossings[0], r"^ENTRY .* estimated occupancy 1 \[simulated\]$")
+        self.assertRegex(crossings[1], r"^EXIT .* estimated occupancy 0 \[simulated\]$")
+
     def test_reversal_partial_crossing_and_ambiguous_start_are_ignored(self):
         code, rows = self.replay(
-            [B, BOTH, A, CLEAR, A, BOTH, B, BOTH, A, CLEAR, A, CLEAR, BOTH, B, CLEAR]
+            [B, BOTH, A, CLEAR, A, BOTH, B, BOTH, A, CLEAR, A, CLEAR, BOTH, CLEAR]
         )
         self.assertEqual(code, 0)
         self.assertTrue(all(r["occupancy"]["value"] == 0 for r in rows))
         self.assertIn("incomplete", [r["crossing"] for r in rows])
         self.assertFalse(any(r["crossing"] in ("in", "out") for r in rows))
+
+    def test_counts_a_missed_single_zone_or_a_return_to_overlap(self):
+        for first, last, direction, expected_count in ((A, B, "in", 5), (B, A, "out", 3)):
+            for passage in ((BOTH, last), (first, BOTH), (first, BOTH, last, BOTH, last),
+                            (BOTH, last, BOTH, last)):
+                with self.subTest(direction=direction, passage=passage):
+                    code, rows = self.replay([CLEAR, *passage, CLEAR], initial=4)
+                    self.assertEqual(code, 0)
+                    self.assertEqual([row["crossing"] for row in rows if row["crossing"]], [direction])
+                    self.assertEqual(rows[-1]["occupancy"]["value"], expected_count)
+
+    def test_conflicting_directions_and_crossings_without_overlap_are_ignored(self):
+        for passage in ((A, B), (B, A), (A, BOTH, A), (B, BOTH, B), (BOTH, A, BOTH, B)):
+            with self.subTest(passage=passage):
+                code, rows = self.replay([CLEAR, *passage, CLEAR], initial=4)
+                self.assertEqual(code, 0)
+                self.assertIn("incomplete", [row["crossing"] for row in rows])
+                self.assertEqual(rows[-1]["occupancy"]["value"], 4)
 
     def test_long_pause_discards_crossing_and_resynchronizes_on_clear(self):
         code, rows = self.replay(

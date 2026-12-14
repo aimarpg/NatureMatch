@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 def launch(
     config_path: Path, station_id: str, api_url: str, data: Path, initial_count: int,
-    *, simulate: bool,
+    *, simulate: bool, log_ultrasonic: bool = False,
 ) -> int:
     workers: dict[str, subprocess.Popen] = {}
     stopping = False
@@ -57,9 +57,10 @@ def launch(
                 "--b-enter-cm", "40", "--b-clear-cm", "100",
             )
         else:
+            log_args = ("--log-jsonl", str(data / "ultrasonic-pairs.jsonl")) if log_ultrasonic else ()
             reader = start(
                 "ultrasonic reader", "naturematch.tools.hardware.read_ultrasonic_pair",
-                *identity, "--continuous", "--interval", "0.1", stdout=subprocess.PIPE,
+                *identity, "--continuous", "--interval", "0.1", *log_args, stdout=subprocess.PIPE,
             )
             with reader.stdout as pairs:
                 start(
@@ -132,7 +133,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--simulate", action="store_true", help="Run one labeled software test without hardware",
     )
+    parser.add_argument(
+        "--log-ultrasonic", action="store_true",
+        help="Append live ultrasonic pairs to ultrasonic-pairs.jsonl in the data directory",
+    )
     args = parser.parse_args(argv)
+    if args.simulate and args.log_ultrasonic:
+        parser.error("--log-ultrasonic requires a live run")
     if not args.simulate and (args.initial_count is None or args.initial_count < 0):
         parser.error("--initial-count must be a known nonnegative headcount for a live run")
     if args.simulate and args.initial_count not in (None, 0):
@@ -186,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             return launch(
                 config_path, station_id, api_url, data, args.initial_count or 0,
-                simulate=args.simulate,
+                simulate=args.simulate, log_ultrasonic=args.log_ultrasonic,
             )
     except OSError as exc:
         logger.error("Could not start station: %s", exc)

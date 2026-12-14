@@ -6,7 +6,7 @@ NatureMatch helps people choose a green space that suits their activity. A Raspb
 
 ## How the prototype works
 
-1. **Count crossings.** Two ultrasonic sensors monitor successive zones in a sheltered, single-file passage. An entry follows `clear → A → both → B → clear`. An exit follows the reverse sequence. The counter updates an estimate from a known starting headcount. Estimating occupancy for an entire area requires covering every entrance. If the count is stale or a crossing is missed, reconcile it against a manual headcount before restarting.
+1. **Count crossings.** Two ultrasonic sensors monitor successive zones in a sheltered, single-file passage. A typical entry follows `clear → A → both → B → clear`. An exit follows the reverse sequence. The counter can infer a missed A-only or B-only phase and tolerate a brief return to `both` before the passage clears. When one phase is missed, the inferred direction has less evidence and can be confused with a turnaround. The counter updates an estimate from a known starting headcount. Estimating occupancy for an entire area requires covering every entrance. If the count is stale or a crossing is missed, reconcile it against a manual headcount before restarting.
 2. **Measure conditions.** The environmental process samples temperature, relative humidity, light and noise every 10 seconds by default. Each observation carries a record ID, station ID, UTC timestamp, metric, value, unit and quality. Failed readings carry a null value and a quality flag. Noise and occupancy are independent inputs. Sound and light are experimental ADC counts, with no conversion to dB or lux. The station stores no audio.
 3. **Synchronise and explain.** Separate Pi processes queue environmental observations, crossing batches and optional NFC events locally. They use HTTP/JSON to upload them and retry delivery with the original record IDs and timestamps. FastAPI stores the records in InfluxDB in the Compose setup. Grafana reads that history. The recommendation API scores places from usable recent readings and returns the readings and reasons behind the scores. The visitor apps exclude places with unmet must-haves from suitable results and show unknown access separately. The live place registry currently has one candidate (`NM-01`, Campus garden) with unknown access and facilities. The presence of tables or benches gives no indication of whether one is free.
 4. **Offer voluntary check-in.** A visitor prepares an activity in the Android app then taps the reader to check in or out. The LCD shows prompts and welcome or goodbye messages. Sessions end at check-out or expire after four hours by default. Check-in totals are displayed separately from occupancy and never affect the count or recommendations. The summary can associate a tap with a following crossing in the same direction within 20 seconds. This timing heuristic cannot identify a visitor or close a session from an anonymous exit. See [check-in](docs/checkin.md) and [recommendations](docs/recommendations.md).
@@ -78,6 +78,9 @@ These addresses assume the default port and loopback binding. A Pi on another ho
 
 From the repository root with Python 3.11 or newer, run the API in memory in a shell without InfluxDB settings. In Swagger, use `POST /observations` or `POST /batches` to try the schemas. The two-place demo provides labelled simulated data. See [demo commands](docs/recommendations.md#run-the-two-place-demo).
 
+For an activity comparison using the MVP Pi's real readings and a simulated second place,
+see [Campus garden and Green plaza](docs/recommendations.md#compare-the-live-campus-garden-with-a-simulated-green-plaza).
+
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -e ".[dev]"
@@ -116,11 +119,33 @@ Use `0` only if you confirmed the area is empty. Otherwise pass the measured sta
 Keep both entrance zones clear until the terminal says **Calibration ready**. To test a visit,
 prepare an entry on the NFC-capable Android phone, tap and look for **Welcome!**, then walk
 outside → inside. Prepare an exit, tap and look for **Goodbye!**, then walk inside → outside.
-Compare the terminal's `in` and `out` counts to your manual tally, including a walk without a tap.
+Compare the terminal's `ENTRY` and `EXIT` lines to your manual tally, including a walk without a tap.
+Each line shows the Pi's local time, the estimated occupancy and its quality status.
 Look for four environmental readings in the terminal at the configured interval. Use
 [Inspect data](#inspect-data) to check observations, crossing records, and voluntary check-in
 totals on the API. The Grafana dashboard reads the same history when the API uses InfluxDB.
 Use Ctrl+C to stop all station processes.
+
+To watch only crossings in a second terminal, save the first terminal's output by adding
+`2>&1 | tee -a data/full-station/console.log` to the launch command. Create the directory
+first with `mkdir -p data/full-station`. Then run this in the second terminal:
+
+```bash
+tail -n +1 -F data/full-station/console.log | grep --line-buffered -E '^(ENTRY|EXIT) '
+```
+
+This shows crossings already in the log and follows new ones as they are recorded.
+
+To watch both ultrasonic distances while the full station runs, add `--log-ultrasonic`
+to the launcher command. In a second terminal at the repository root, run:
+
+```bash
+tail -n 0 -F data/full-station/ultrasonic-pairs.jsonl
+```
+
+Each JSON line includes both sensors (A then B), their distances in centimetres,
+timestamps and quality, including during calibration. The file is local and grows
+while logging is enabled. If you set `--data-dir`, follow the file in that directory.
 
 The launcher retries uploads from local SQLite queues and saves NFC events in a local JSONL
 spool in `data/full-station/`. Reuse this directory on restart to retry pending records and

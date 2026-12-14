@@ -15,6 +15,13 @@ class Place(BaseModel):
     station_id: str = Field(min_length=1)
     name: str = Field(min_length=1)
     demo: bool = False
+    comparison_only: bool = False
+
+    @model_validator(mode="after")
+    def check_comparison_source(self) -> "Place":
+        if self.comparison_only and not self.demo:
+            raise ValueError("a comparison-only place must use simulated readings")
+        return self
 
 
 class Rule(BaseModel):

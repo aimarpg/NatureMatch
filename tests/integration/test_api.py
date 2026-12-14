@@ -365,6 +365,33 @@ def test_recommendations_can_recommend_one_monitored_place(c):
     assert only["factors"]["occupancy"]["observation"]["quality"] == "experimental"
 
 
+def test_recommendations_compare_real_campus_with_simulated_plaza(c):
+    submit_conditions(c, "NM-01", people=2, noise=100, quality="experimental")
+    submit_conditions(c, "NM-02", people=14, noise=850)
+    submit_conditions(c, "demo-campus", people=2, noise=100)
+    submit_conditions(c, "demo-plaza", people=14, noise=850)
+
+    for activity, winner in (("quiet_studying", "NM-01"), ("socialising", "NM-02")):
+        response = c.get("/recommendations", params={"activity": activity, "comparison": True})
+        assert response.status_code == 200
+        result = response.json()
+        assert result["comparison"] is True
+        assert result["recommended_place_id"] == winner
+        places = {place["station_id"]: place for place in result["assessments"]}
+        assert places.keys() == {"NM-01", "NM-02"}
+        assert places["NM-01"]["simulated"] is False
+        assert places["NM-02"]["simulated"] is True
+        assert places["NM-01"]["factors"]["noise"]["observation"]["quality"] == "experimental"
+        assert places["NM-02"]["factors"]["noise"]["observation"]["quality"] == "simulated"
+
+    submit_conditions(c, "NM-01", people=2, noise=100, quality="simulated")
+    result = c.get("/recommendations?activity=quiet_studying&comparison=true").json()
+    campus = next(place for place in result["assessments"] if place["station_id"] == "NM-01")
+    assert campus["score"] is None
+    assert campus["factors"]["noise"]["status"] == "simulated"
+    assert c.get("/recommendations?activity=quiet_studying&comparison=true&demo=true").status_code == 422
+
+
 def test_recommendations_do_not_rank_stale_or_missing_readings(c):
     submit_conditions(c, "demo-campus", people=2, noise=100, age=661)
 

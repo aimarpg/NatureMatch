@@ -2,6 +2,11 @@ places:
   - id: NM-01
     station_id: NM-01
     name: Campus garden
+  - id: NM-02
+    station_id: NM-02
+    name: Green plaza
+    demo: true
+    comparison_only: true
   - id: demo-campus
     station_id: demo-campus
     name: Campus garden (simulated readings)

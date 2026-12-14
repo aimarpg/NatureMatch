@@ -130,3 +130,12 @@ class UltrasonicPairToolTests(unittest.TestCase):
         )
         self.assertEqual(code, 130)
         self.assertEqual(len(rows), 11)
+
+    def test_log_copies_the_paired_stream_including_missing_readings(self):
+        with TemporaryDirectory() as directory:
+            log = Path(directory) / "ultrasonic-pairs.jsonl"
+            code, rows, _ = self.run_tool(
+                {5: [100, None], 18: [120, 110]}, extra=("--log-jsonl", str(log)),
+            )
+            self.assertEqual(code, 1)
+            self.assertEqual([json.loads(line) for line in log.read_text().splitlines()], rows)

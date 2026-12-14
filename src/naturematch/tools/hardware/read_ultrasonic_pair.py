@@ -12,6 +12,7 @@ import sys
 import time
 from datetime import UTC, datetime
 from itertools import count
+from pathlib import Path
 
 
 def read_sensor(sensor, pin):
@@ -53,6 +54,7 @@ def main(argv=None):
     mode.add_argument("--continuous", action="store_true", help="Read pairs until stopped")
     parser.add_argument("--interval", type=float, default=2.0,
                         help="Seconds after each pair (minimum: 0.1; default: 2)")
+    parser.add_argument("--log-jsonl", type=Path, help="Append a copy of each pair to this file")
     args = parser.parse_args(argv)
     if args.samples < 1:
         parser.error("--samples must be positive")
@@ -80,6 +82,12 @@ def main(argv=None):
               "Base Hat wiring and Pi 5 driver compatibility.", file=sys.stderr)
         return 1
 
+    try:
+        log_file = args.log_jsonl.open("a", encoding="utf-8", buffering=1) if args.log_jsonl else None
+    except OSError as exc:
+        print(f"Cannot open ultrasonic log: {exc}", file=sys.stderr)
+        return 1
+
     failed = False
     try:
         attempts = count() if args.continuous else range(args.samples)
@@ -99,12 +107,24 @@ def main(argv=None):
                 "model": "Grove Ultrasonic Distance Sensor V2.0",
                 "sensors": readings,
             }
-            print(json.dumps(record, allow_nan=False), flush=True)
+            line = json.dumps(record, allow_nan=False)
+            print(line, flush=True)
+            if log_file is not None:
+                try:
+                    log_file.write(line + "\n")
+                except OSError as exc:
+                    print(f"Ultrasonic logging stopped: {exc}", file=sys.stderr)
+                    with contextlib.suppress(OSError):
+                        log_file.close()
+                    log_file = None
             if args.continuous or attempt + 1 < args.samples:
                 time.sleep(args.interval)
     except KeyboardInterrupt:
         print("Sensor test stopped.", file=sys.stderr)
         return 130
+    finally:
+        if log_file is not None:
+            log_file.close()
     return int(failed)
 
 

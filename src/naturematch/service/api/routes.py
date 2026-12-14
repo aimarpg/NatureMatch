@@ -268,15 +268,23 @@ def get_recommendations(
     demo: Annotated[
         bool, Query(description="Use only simulated readings from demo stations.")
     ] = False,
+    comparison: Annotated[
+        bool, Query(description="Compare live places with labelled simulated comparison places.")
+    ] = False,
 ) -> Recommendation:
     """Return assessments in score order and the best place that meets the activity threshold."""
+    if demo and comparison:
+        raise HTTPException(status_code=422, detail="Choose either demo or comparison mode.")
     config = request.app.state.recommendations
     profile = config.profiles.get(activity)
     if profile is None:
         supported = ", ".join(sorted(config.profiles))
         raise HTTPException(status_code=422, detail=f"Unknown activity. Supported: {supported}.")
 
-    places = [place for place in config.places if place.demo == demo]
+    if comparison:
+        places = [place for place in config.places if not place.demo or place.comparison_only]
+    else:
+        places = [place for place in config.places if place.demo == demo and not place.comparison_only]
     readings = {
         station_id: storage.get_latest(station_id)
         for station_id in dict.fromkeys(place.station_id for place in places)
@@ -285,4 +293,4 @@ def get_recommendations(
     assessments = [
         assess(place, profile, activity, readings[place.station_id], now) for place in places
     ]
-    return rank(activity, demo, assessments)
+    return rank(activity, demo, assessments, comparison=comparison)

@@ -250,10 +250,11 @@ def main(argv=None):
                 last_snapshot_ms = now_ms
             if args.summary:
                 if publish_snapshot:
-                    detail = f" ({crossing})" if crossing in ("in", "out") else ""
+                    label = {"in": "ENTRY", "out": "EXIT"}.get(crossing, "OCCUPANCY")
+                    local_time = ts.astimezone().isoformat(sep=" ", timespec="seconds")
                     print(
-                        f"{ts.isoformat()} {station_id}: estimated occupancy "
-                        f"{current_count} [{occupancy_quality.value}]{detail}",
+                        f"{label} | {local_time} | {station_id} | "
+                        f"estimated occupancy {current_count} [{occupancy_quality.value}]",
                         flush=True,
                     )
             else:
