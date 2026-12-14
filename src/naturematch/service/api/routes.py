@@ -291,6 +291,7 @@ def get_recommendations(
     }
     now = datetime.now(UTC)
     assessments = [
-        assess(place, profile, activity, readings[place.station_id], now) for place in places
+        assess(place, profile, activity, readings[place.station_id], now, skip_stale_occupancy=comparison)
+        for place in places
     ]
     return rank(activity, demo, assessments, comparison=comparison)

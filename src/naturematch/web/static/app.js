@@ -99,6 +99,7 @@
         simulated: a.simulated,
         score: a.score,
         score_kind: "score",
+        provisional: a.provisional,
         status: a.status,
         recommended: a.place_id === rec.recommended_place_id,
         reasons: a.reasons || [],
@@ -263,8 +264,9 @@
   function scoreCaption(place) {
     if (place.status === "insufficient_data") return "not enough data";
     if (place.score === null || place.score === undefined) return "not scored";
-    if (place.status === "below_threshold") return "score · below threshold";
-    return place.score_kind === "demo" ? "demo score" : "score";
+    let caption = place.score_kind === "demo" ? "demo score" : "score";
+    if (place.provisional) caption = "provisional score";
+    return place.status === "below_threshold" ? caption + " · below threshold" : caption;
   }
 
   // ---------- rendering ----------
@@ -320,7 +322,9 @@
         )
       ),
       el("div", { class: "bar", "aria-hidden": "true" }, bar),
-      stale && latest
+      place.provisional
+        ? el("div", { class: "notice" }, "Occupancy is stale and was excluded from this score.")
+        : stale && latest
         ? el("div", { class: "notice" }, "Some readings are stale (latest " + window.NM.ago(latest) + "). They may not reflect conditions now.")
         : null,
       metricGrid,

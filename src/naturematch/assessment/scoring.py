@@ -35,6 +35,7 @@ class PlaceAssessment(Assessment):
     station_id: str
     name: str
     simulated: bool
+    provisional: bool = False
     accessibility: Literal["unknown"] = "unknown"
     status: Literal["suitable", "below_threshold", "insufficient_data"]
     factors: dict[Metric, Factor]
@@ -98,7 +99,8 @@ def fit(value: float, curve: tuple[float, float, float, float]) -> float:
 
 
 def assess(
-    place: Place, profile: Profile, activity: str, observations: list[Observation], now: datetime
+    place: Place, profile: Profile, activity: str, observations: list[Observation], now: datetime,
+    *, skip_stale_occupancy: bool = False,
 ) -> PlaceAssessment:
     readings = {reading.metric: reading for reading in observations}
     factors = {}
@@ -106,6 +108,7 @@ def assess(
     used_times = []
     weighted_fit = 0.0
     total_weight = 0.0
+    skipped_occupancy = False
     for metric, rule in profile.rules.items():
         observation = readings.get(metric)
         status = factor_status(metric, observation, now, place.demo)
@@ -119,13 +122,16 @@ def assess(
                 f"{metric}: {observation.value:g} {observation.unit} "
                 f"({suitability:.0%} fit for the activity)"
             )
+        elif skip_stale_occupancy and metric == "occupancy" and status == "stale":
+            skipped_occupancy = True
+            reasons.append("occupancy: stale, excluded from score")
         else:
             reasons.append(f"{metric}: {status.replace('_', ' ')}")
         factors[metric] = Factor(
             observation=observation, status=status, suitability=suitability, weight=rule.weight
         )
 
-    if len(used_times) != len(profile.rules):
+    if not used_times or len(used_times) + int(skipped_occupancy) != len(profile.rules):
         score = None
         assessment_status = "insufficient_data"
     else:
@@ -137,6 +143,7 @@ def assess(
         station_id=place.station_id,
         name=place.name,
         simulated=place.demo,
+        provisional=skipped_occupancy and score is not None,
         activity=activity,
         status=assessment_status,
         suitable=assessment_status == "suitable",

@@ -41,7 +41,7 @@ source ~/.config/naturematch/station.env
 for activity in quiet_studying socialising; do
   curl -fsS "$API_URL/recommendations?activity=$activity&comparison=true" |
     jq '{activity, recommended_place_id, assessments: [.assessments[] |
-      {station_id, name, simulated, score, status, reasons}]}'
+      {station_id, name, simulated, provisional, score, status, reasons}]}'
 done
 ```
 
@@ -50,12 +50,15 @@ It also accepts an explicit `--api-url https://…` override. The `curl` command
 need `API_URL` set in the current shell.
 
 Publish fresh `NM-02` readings before a comparison because its environmental
-readings expire after two minutes. If a required `NM-01` reading is stale or
-missing, the response shows `insufficient_data` with the reason for that factor.
-Use the score and reasons together, and check that both places have a score
-before drawing a comparison. The default recommendation API still returns the
-live registry. The web page explicitly requests comparison mode. The fully
-simulated `demo=true` API mode is available separately.
+readings expire after two minutes. In comparison mode, a place with stale
+occupancy can receive a provisional score when all other required readings
+are usable. The score excludes occupancy and rescales the remaining weights.
+This changes which factors contribute to that place's score, so use the
+reasons when comparing it with a full score. Missing occupancy or other
+unusable required readings still give `insufficient_data`. The default
+recommendation API requires usable occupancy, and the web page explicitly
+requests comparison mode. The fully simulated `demo=true` API mode is
+available separately.
 
 ## Run the two-place demo
 
