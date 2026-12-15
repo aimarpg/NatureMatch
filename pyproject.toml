@@ -31,6 +31,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 "naturematch" = ["web/static/*", "web/static/demo/*"]
 "naturematch.service.api" = ["swagger.css"]
+"naturematch" = ["web/static/*", "web/static/**/*"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]

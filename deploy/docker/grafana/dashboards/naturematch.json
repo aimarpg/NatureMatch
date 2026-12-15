@@ -15,7 +15,7 @@
       }
     ]
   },
-  "description": "Live demo view: environmental readings from NM-01 and physical entrance-counter readings from NM-01-live-test. Synthetic verification data is excluded; InfluxDB data is not deleted.",
+  "description": "Live demo view for station NM-01: environmental readings, estimated occupancy, and physical entrance crossings. Synthetic verification data is excluded; InfluxDB data is not deleted.",
   "editable": false,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 0,
@@ -104,7 +104,7 @@
             "type": "influxdb",
             "uid": "naturematch-influxdb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"nm_observation\" and r._field == \"value\" and r.station_id == \"NM-01-live-test\" and r.metric == \"occupancy\" and r.quality != \"simulated\")\n  |> group(columns: [\"station_id\", \"quality\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> yield(name: \"occupancy\")",
+          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"nm_observation\" and r._field == \"value\" and r.station_id == \"NM-01\" and r.metric == \"occupancy\" and r.quality != \"simulated\")\n  |> group(columns: [\"station_id\", \"quality\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> yield(name: \"occupancy\")",
           "refId": "A"
         }
       ],
@@ -512,7 +512,7 @@
             "type": "influxdb",
             "uid": "naturematch-influxdb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"nm_crossing\" and r._field == \"count\" and r.station_id == \"NM-01-live-test\")\n  |> group(columns: [\"station_id\", \"direction\"])\n  |> aggregateWindow(every: 5m, fn: sum, createEmpty: false)\n  |> yield(name: \"crossings\")",
+          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"nm_crossing\" and r._field == \"count\" and r.station_id == \"NM-01\")\n  |> group(columns: [\"station_id\", \"direction\"])\n  |> aggregateWindow(every: 5m, fn: sum, createEmpty: false)\n  |> yield(name: \"crossings\")",
           "refId": "A"
         }
       ],
@@ -594,7 +594,7 @@
             "type": "influxdb",
             "uid": "naturematch-influxdb"
           },
-          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"nm_observation\" and r._field == \"record\" and (r.station_id == \"NM-01\" or r.station_id == \"NM-01-live-test\") and r.quality != \"simulated\")\n  |> group(columns: [\"station_id\", \"metric\", \"quality\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: count, createEmpty: false)\n  |> yield(name: \"quality\")",
+          "query": "from(bucket: v.defaultBucket)\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"nm_observation\" and r._field == \"record\" and r.station_id == \"NM-01\" and r.quality != \"simulated\")\n  |> group(columns: [\"station_id\", \"metric\", \"quality\"])\n  |> aggregateWindow(every: v.windowPeriod, fn: count, createEmpty: false)\n  |> yield(name: \"quality\")",
           "refId": "A"
         }
       ],
@@ -619,6 +619,6 @@
   "timezone": "browser",
   "title": "NatureMatch - Live station demonstration",
   "uid": "naturematch-operations",
-  "version": 2,
+  "version": 3,
   "weekStart": ""
 }
