@@ -34,7 +34,7 @@ D sockets use BCM GPIO numbers. A sockets use HAT ADC channels. The LCD and RFID
 | Path | Responsibility |
 | --- | --- |
 | [`src/naturematch/station/`](src/naturematch/station/) | Pi entry points, sensor adapters, crossing logic, LCD driver, NFC sessions and SQLite upload queues |
-| [`src/naturematch/tools/`](src/naturematch/tools/) | Paired ultrasonic reader, people counter, standalone diagnostics and demo publisher |
+| [`src/naturematch/tools/`](src/naturematch/tools/) | Paired ultrasonic reader, people counter, terminal dashboard, standalone diagnostics and demo publisher |
 | [`src/naturematch/common/`](src/naturematch/common/) | Shared record models, units, quality statuses and configuration |
 | [`src/naturematch/service/`](src/naturematch/service/) | FastAPI routes, InfluxDB storage, check-in summaries and SQLite visitor accounts |
 | [`src/naturematch/assessment/`](src/naturematch/assessment/) | Activity scoring and explanations |
@@ -126,26 +126,35 @@ Look for four environmental readings in the terminal at the configured interval.
 totals on the API. The Grafana dashboard reads the same history when the API uses InfluxDB.
 Use Ctrl+C to stop all station processes.
 
-To watch only crossings in a second terminal, save the first terminal's output by adding
-`2>&1 | tee -a data/full-station/console.log` to the launch command. Create the directory
-first with `mkdir -p data/full-station`. Then run this in the second terminal:
+### Watch the full station in a terminal dashboard
+
+Start the station with both logs enabled. Use the measured starting headcount if the area has
+people in it.
 
 ```bash
-tail -n +1 -F data/full-station/console.log | grep --line-buffered -E '^(ENTRY|EXIT) '
+mkdir -p data/full-station
+.venv/bin/python -m naturematch.station.full_station \
+  --api-url "$API_URL" --initial-count 0 --log-ultrasonic \
+  2>&1 | tee -a data/full-station/console.log
 ```
 
-This shows crossings already in the log and follows new ones as they are recorded.
-
-To watch both ultrasonic distances while the full station runs, add `--log-ultrasonic`
-to the launcher command. In a second terminal at the repository root, run:
+In a second terminal at the repository root, run the dashboard. It can attach to a station
+already writing these logs.
 
 ```bash
-tail -n 0 -F data/full-station/ultrasonic-pairs.jsonl
+.venv/bin/python -m naturematch.tools.station_dashboard
 ```
 
-Each JSON line includes both sensors (A then B), their distances in centimetres,
-timestamps and quality, including during calibration. The file is local and grows
-while logging is enabled. If you set `--data-dir`, follow the file in that directory.
+The sensor cards show each distance and reading quality. The occupancy card uses the
+counter's estimate and quality status. The dashboard also shows recent entries and exits in
+UTC, temperature, humidity, light, noise, the latest voluntary NFC event, and recent console
+messages. The sonar header shows the observation time or how old the last pair is if readings stop.
+
+The dashboard reads a recent portion of `console.log` and `ultrasonic-pairs.jsonl`, then follows
+new lines. Ctrl+C closes the dashboard while the station continues running. Use `--once` for
+a plain-text snapshot. For a custom station directory, put `console.log` in that directory and pass
+the same `--data-dir` to both commands. The raw logs remain available for replay and grow while
+logging is enabled.
 
 The launcher retries uploads from local SQLite queues and saves NFC events in a local JSONL
 spool in `data/full-station/`. Reuse this directory on restart to retry pending records and
@@ -237,6 +246,8 @@ PYTHONPATH=src .venv/bin/python -m naturematch.tools.hardware.read_ultrasonic_pa
 The columns are direction (`in` or `out`), estimated occupancy and quality. This command prints confirmed crossings locally. For API uploads, add `--api-url "$API_URL"` to the **counter** after exporting `API_URL` in your shell. Set the **reader's** `--station-id` to the environmental station ID (`NM-01` by default) for an integrated run so the API can combine readings and associate taps with crossings for that station.
 
 To review all pair records later, insert `tee crossing-pairs.jsonl` between the reader and counter. Compare the output against the [manual validation protocol](docs/validation/protocol.md). The sensors ping sequentially. Missing readings, timing gaps and an exit at zero can leave the estimate marked `stale`. Avoid running another ultrasonic diagnostic on the same pair during the test.
+
+Auto-calibration sets each zone's occupied threshold at 80% of its measured clear distance and its clear threshold at 90%. During a crossing, the counter can skip an isolated pair with one unusable echo if valid pairs still show both zones occupied, then the destination zone alone, then both zones clear. The unusable pair stays `unknown` in the output and the occupancy estimate is marked `stale`.
 
 ### Test voluntary NFC check-in
 
@@ -349,14 +360,20 @@ from(bucket: "observations")
   |> range(start: -7d)
   |> filter(fn: (r) =>
     r._measurement == "nm_checkin" and
-    r._field == "count" and
+    r._field == "crossing_status" and
     r.station_id == "NM-01"
   )
-  |> keep(columns: ["_time", "station_id", "event", "activity", "quality"])
+  |> rename(columns: {_value: "crossing_status"})
+  |> keep(columns: ["_time", "station_id", "event", "activity", "quality", "crossing_status"])
   |> group()
   |> sort(columns: ["_time"], desc: true)
   |> limit(n: 10)
 ```
+
+The API fills in `crossing_status` for retained taps on startup and refreshes it within
+about five seconds of a new upload or a matching deadline. The 20-second window uses the
+tap and crossing timestamps, so a delayed upload can still change an `unmatched` tap to
+`matched`. NFC session expiry rows show `not_applicable`. See [check-in](docs/checkin.md).
 
 </details>
 

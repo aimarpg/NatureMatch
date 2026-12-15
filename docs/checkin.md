@@ -123,6 +123,13 @@ change the occupancy estimate. The session is a random value per visit made by t
 a card or device ID. Like the rest of the API, these endpoints have no authentication yet,
 so use them only on the isolated test network.
 
+The API writes a `crossing_status` field on each InfluxDB check-in row. It uses the same
+one-crossing-per-tap rule as the summary. A tap can be `pending` while the 20-second window is
+open, `matched` once an eligible crossing is recorded, or `unmatched` once the window closes
+without a match. An expiry record shows `not_applicable`. `quality` still describes the NFC event
+and the `matched` tag describes whether an NFC check-out had a corresponding NFC check-in.
+See the [Data Explorer query](../README.md#influxdb-data-explorer).
+
 Checked on 10 December 2026 with the API running locally (in-memory storage) and simulated
 phones: events were uploaded, listed in order, and a resend stored no duplicates. Not yet
 checked with the real reader, the Pi or InfluxDB.

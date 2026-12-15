@@ -39,14 +39,27 @@ class ZoneCrossingDetector:
         self._origin: str | None = None
         self._saw_both = False
         self._started_ms: int | None = None
+        self._previous_partial = False
+        self._saw_partial = False
 
     def on_zones(self, zone: str, t_ms: int) -> str | None:
+        if zone == "partial":
+            # One unreadable sensor can interrupt a crossing with a known direction.
+            # Keep the last complete pair as evidence and keep the original deadline.
+            if (self._started_ms is not None and self._origin is not None
+                    and not self._previous_partial
+                    and t_ms - self._started_ms <= self.max_crossing_ms):
+                self._previous_partial = self._saw_partial = True
+                return None
+            zone = "unknown"
+        self._previous_partial = False
         previous, self._previous = self._previous, zone
         if self._started_ms is None:
             if previous == "clear" and zone in ("a", "b", "both"):
                 self._saw_both = zone == "both"
                 self._origin = None if self._saw_both else zone
                 self._started_ms = t_ms
+                self._saw_partial = False
             return None
 
         if t_ms - self._started_ms > self.max_crossing_ms or zone == "unknown":
@@ -58,6 +71,8 @@ class ZoneCrossingDetector:
         if zone == "clear":
             self._started_ms = None
             if not self._saw_both or self._origin is None:
+                return "incomplete"
+            if self._saw_partial and previous != self._opposite[self._origin]:
                 return "incomplete"
             return "in" if self._origin == "a" else "out"
         if zone == "both":

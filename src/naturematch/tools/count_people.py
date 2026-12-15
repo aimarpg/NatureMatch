@@ -13,6 +13,8 @@ from naturematch.station.spool import OutboxSender, SQLiteOutbox
 
 OCCUPANCY_SNAPSHOT_INTERVAL_MS = 60_000
 CALIBRATION_PAIRS = 10
+AUTO_ENTER_RATIO = 0.8
+AUTO_CLEAR_RATIO = 0.9
 
 ZONE_NAMES = {(False, False): "clear", (True, False): "a",
               (True, True): "both", (False, True): "b"}
@@ -65,9 +67,10 @@ def _calibrated_thresholds(pairs):
     thresholds = []
     for zone, distances in zip("AB", zip(*pairs)):
         baseline = mean(distances)
-        enter_cm, clear_cm = baseline * 0.5, baseline * 0.9
-        if enter_cm < 2:
-            raise ValueError(f"zone {zone}: {baseline:.1f} cm baseline is too close for a half-distance threshold")
+        # Keep the existing minimum clear distance of 4 cm for calibration.
+        if baseline < 4:
+            raise ValueError(f"zone {zone}: {baseline:.1f} cm baseline is too close (minimum 4 cm)")
+        enter_cm, clear_cm = baseline * AUTO_ENTER_RATIO, baseline * AUTO_CLEAR_RATIO
         thresholds.extend((enter_cm, clear_cm))
     return tuple(thresholds)
 
@@ -194,9 +197,13 @@ def main(argv=None):
                         print(f"Calibration failed: {exc}.", file=sys.stderr)
                         return 1
                     a_enter, a_clear, b_enter, b_clear = thresholds
-                    print(f"Calibration ready. A: baseline {a_enter * 2:.1f}, enter {a_enter:.1f}, "
-                          f"clear {a_clear:.1f} cm. B: baseline {b_enter * 2:.1f}, enter {b_enter:.1f}, "
-                          f"clear {b_clear:.1f} cm.", file=sys.stderr)
+                    print(
+                        f"Calibration ready. A: baseline {a_enter / AUTO_ENTER_RATIO:.1f}, "
+                        f"enter {a_enter:.1f}, clear {a_clear:.1f} cm. "
+                        f"B: baseline {b_enter / AUTO_ENTER_RATIO:.1f}, "
+                        f"enter {b_enter:.1f}, clear {b_clear:.1f} cm.",
+                        file=sys.stderr,
+                    )
                     a, b = False, False
                     detector.on_zones("clear", now_ms)
                 continue
@@ -208,7 +215,8 @@ def main(argv=None):
             a = _occupied(distance_a, a, a_enter, a_clear)
             b = _occupied(distance_b, b, b_enter, b_clear)
             zone = ZONE_NAMES.get((a, b), "unknown")
-            crossing = detector.on_zones(zone, now_ms)
+            partial = (distance_a is None) != (distance_b is None)
+            crossing = detector.on_zones("partial" if partial else zone, now_ms)
             was_stale = stale
             underflow = crossing == "out" and occupancy.count == 0
             stale = stale or gap or zone == "unknown" or underflow

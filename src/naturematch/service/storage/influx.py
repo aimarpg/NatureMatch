@@ -1,9 +1,11 @@
 """Synchronous writes and durable readback for the API's InfluxDB 2.x backend."""
 
+import logging
+from collections import defaultdict
 from datetime import UTC, datetime
 from hashlib import sha256
 from math import isfinite
-from threading import Lock
+from threading import Event, Lock, Thread
 
 from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.exceptions import InfluxDBError
@@ -17,6 +19,7 @@ from naturematch.common.models import (
     IngestResponse,
     Observation,
 )
+from naturematch.service.checkin_summary import MATCH_WINDOW, match_taps
 from naturematch.service.storage.records import (
     InvalidRecord,
     Record,
@@ -40,13 +43,17 @@ from(bucket: bucketName)
 """
 DATABASE_ERRORS = (InfluxDBError, HTTPError, OSError)
 ID_QUERY_SIZE = 100
+STATUS_REFRESH_SECONDS = 5
+logger = logging.getLogger(__name__)
 
 
 def record_key(record_id: str) -> str:
     return sha256(record_id.encode()).hexdigest()
 
 
-def point_for(record: Observation | CrossingEvent | CheckinEvent) -> Point:
+def point_for(
+    record: Observation | CrossingEvent | CheckinEvent, *, crossing_status: str | None = None,
+) -> Point:
     timestamp = utc(record.ts)
     if not MIN_TIME <= timestamp <= MAX_TIME:
         raise InvalidRecord("Record timestamp is outside the InfluxDB range.")
@@ -63,7 +70,6 @@ def point_for(record: Observation | CrossingEvent | CheckinEvent) -> Point:
         Point(measurement)
         .tag("record_key", record_key(record.id))
         .tag("station_id", record.station_id)
-        .field("record", record.model_dump_json())
         .time(timestamp)
     )
     if isinstance(record, Observation):
@@ -75,10 +81,12 @@ def point_for(record: Observation | CrossingEvent | CheckinEvent) -> Point:
     elif isinstance(record, CheckinEvent):
         point.tag("event", record.event).tag("activity", record.activity)
         point.tag("quality", record.quality).tag("matched", str(record.matched).lower())
+        if crossing_status is not None:
+            return point.field("crossing_status", crossing_status)
         point.field("count", 1)
     else:
         point.tag("direction", record.direction).field("count", 1)
-    return point
+    return point.field("record", record.model_dump_json())
 
 
 class InfluxRecordStore:
@@ -89,10 +97,70 @@ class InfluxRecordStore:
         self._reader = self._client.query_api()
         # Serialize ID lookup and write within the central API's single worker.
         self._write_lock = Lock()
+        self._status_dirty = Event()
+        self._status_dirty.set()  # Recompute retained taps at startup, including late arrivals.
+        self._status_stop = Event()
+        self._status_worker: Thread | None = None
+        self._crossing_statuses: dict[str, str] = {}
+        self._next_status_deadline: datetime | None = None
+
+    def start_checkin_status_updates(self) -> None:
+        self._status_worker = Thread(target=self._update_checkin_statuses, name="checkin-status")
+        self._status_worker.start()
 
     def close(self) -> None:
+        if self._status_worker is not None:
+            self._status_stop.set()
+            self._status_worker.join()
         self._writer.close()
         self._client.close()
+
+    def _update_checkin_statuses(self) -> None:
+        while not self._status_stop.is_set():
+            now = datetime.now(UTC)
+            deadline = self._next_status_deadline
+            if self._status_dirty.is_set() or (deadline is not None and now >= deadline):
+                self._status_dirty.clear()
+                try:
+                    self._refresh_checkin_statuses(now)
+                except StoreUnavailable:
+                    self._status_dirty.set()
+                    logger.warning("Could not update NFC crossing statuses. Will retry.")
+            self._status_stop.wait(STATUS_REFRESH_SECONDS)
+
+    def _refresh_checkin_statuses(self, now: datetime) -> None:
+        checkins = self._read(CHECKIN, CheckinEvent, "", {})
+        by_station = defaultdict(list)
+        for checkin in checkins:
+            by_station[checkin.station_id].append(checkin)
+
+        statuses = {}
+        points = []
+        deadlines = []
+        for station, taps in by_station.items():
+            matches = match_taps(taps, self.get_crossings(station))
+            for tap in taps:
+                deadline = utc(tap.ts) + MATCH_WINDOW
+                if tap.event == "expired":
+                    status = "not_applicable"
+                elif tap.id in matches:
+                    status = "matched"
+                elif now < deadline:
+                    status = "pending"
+                    deadlines.append(deadline)
+                else:
+                    status = "unmatched"
+                statuses[tap.id] = status
+                if self._crossing_statuses.get(tap.id) != status:
+                    points.append(point_for(tap, crossing_status=status))
+        if points:
+            with self._write_lock:
+                try:
+                    self._writer.write(bucket=self._bucket, record=points)
+                except DATABASE_ERRORS as exc:
+                    raise StoreUnavailable from exc
+        self._crossing_statuses = statuses
+        self._next_status_deadline = min(deadlines, default=None)
 
     def check(self) -> None:
         try:
@@ -115,11 +183,14 @@ class InfluxRecordStore:
                 observations, self._existing(observations, OBSERVATION, Observation), "observation"
             )
             points = [point_for(record) for record in [*new_events, *new_obs]]
-            if points:
-                try:
+            try:
+                if points:
                     self._writer.write(bucket=self._bucket, record=points)
-                except DATABASE_ERRORS as exc:
-                    raise StoreUnavailable from exc
+            except DATABASE_ERRORS as exc:
+                raise StoreUnavailable from exc
+            finally:
+                if events:
+                    self._status_dirty.set()
         return receipt(events, observations, new_events, new_obs)
 
     def _existing(
@@ -178,12 +249,20 @@ class InfluxRecordStore:
             new = new_records(
                 checkins, self._existing(checkins, CHECKIN, CheckinEvent), "check-in"
             )
-            points = [point_for(checkin) for checkin in new]
-            if points:
-                try:
+            points = [
+                point_for(checkin).field(
+                    "crossing_status", "not_applicable" if checkin.event == "expired" else "pending",
+                )
+                for checkin in new
+            ]
+            try:
+                if points:
                     self._writer.write(bucket=self._bucket, record=points)
-                except DATABASE_ERRORS as exc:
-                    raise StoreUnavailable from exc
+            except DATABASE_ERRORS as exc:
+                raise StoreUnavailable from exc
+            finally:
+                if checkins:
+                    self._status_dirty.set()
         return IngestResponse(accepted=len(new), duplicates=len(checkins) - len(new))
 
     def get_checkins(self, station_id: str) -> list[CheckinEvent]:

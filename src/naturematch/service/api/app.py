@@ -51,6 +51,7 @@ async def lifespan(app: FastAPI):
     )
     app.state.storage = storage
     try:
+        storage.start_checkin_status_updates()
         yield
     finally:
         storage.close()

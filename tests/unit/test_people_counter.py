@@ -72,6 +72,57 @@ class PeopleCounterTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(rows[-1]["crossing"], "in")
 
+    def test_recorded_entry_with_isolated_invalid_echoes(self):
+        # Replay the crossing at 17:35:40.841 UTC after calibrating on clear readings.
+        background = [(94.3, 95.7)] * 10
+        code, rows = self.replay(
+            [*background, (94.3, 95.8), (66.7, 95.7), (None, 54.5), (71.3, 52.1),
+             (72.6, None), (94.6, 54.2), (94.3, 95.7), (94.2, 95.7)],
+            times=[*(1705 + index * 213 for index in range(10)),
+                   3835, 4047, 4282, 4491, 4728, 4938, 5151, 5364],
+            calibrate=True,
+        )
+        self.assertEqual([row["zone"] for row in rows],
+                         ["clear", "a", "unknown", "both", "unknown", "b", "clear", "clear"])
+        self.assertEqual([row["crossing"] for row in rows if row["crossing"]], ["in"])
+        self.assertEqual(rows[6]["crossing"], "in")
+        self.assertEqual(rows[-1]["occupancy"], {"value": 1, "unit": "people", "quality": "stale"})
+        self.assertEqual(code, 1)
+
+    def test_recorded_exit_with_moderate_distance_drops(self):
+        # Replay the crossing at 17:37:23.088 UTC after calibrating on clear readings.
+        background = [(94.3, 95.7)] * 10
+        code, rows = self.replay(
+            [*background, (94.7, 95.7), (94.3, 58.8), (94.6, 57.2), (94.3, 56.4),
+             (94.3, 56.7), (62.1, 54), (56.3, 74), (63.7, 95.7), (56.9, 95.6),
+             (94.6, 95.7), (94.2, 95.7)],
+            times=[*(7449 + index * 213 for index in range(10)),
+                   9579, 9790, 10001, 10211, 10422, 10631, 10840, 11051, 11262, 11475, 11688],
+            initial=1,
+            calibrate=True,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual([row["crossing"] for row in rows if row["crossing"]], ["out"])
+        self.assertEqual(rows[-2]["crossing"], "out")
+        self.assertEqual(rows[-1]["occupancy"]["value"], 0)
+
+    def test_invalid_echoes_do_not_substitute_for_crossing_phases(self):
+        for passage in (
+            (A, (None, 60), (50, None), BOTH, B),  # Consecutive partial pairs
+            (A, (None, None), BOTH, B),  # Neither zone is readable
+            (A, BOTH, (None, 60)),  # No valid last single-zone phase
+            (A, (None, 60), BOTH, A),  # Reversal after the partial pair
+        ):
+            with self.subTest(passage=passage):
+                code, rows = self.replay([CLEAR, *passage, CLEAR, A, BOTH, B, CLEAR])
+                self.assertEqual(code, 1)
+                self.assertEqual(
+                    [row["crossing"] for row in rows if row["crossing"] in ("in", "out")],
+                    ["in"],
+                )
+                self.assertEqual(rows[-1]["crossing"], "in")
+                self.assertEqual(rows[-1]["occupancy"]["quality"], "stale")
+
     def test_counts_with_pins_from_station_config(self):
         with TemporaryDirectory() as directory:
             config = Path(directory) / "station.yaml"
